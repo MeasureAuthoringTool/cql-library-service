@@ -167,7 +167,8 @@ public class VersionService {
     }
     if (!isValidDraftableVersion(cqlLibrary, model)) {
       throw new ResourceNotDraftableException(
-          "CQL Library", "You cannot draft a 6.0.0 library to an older version library.");
+          "CQL Library",
+          "You cannot draft a " + cqlLibrary.getModel() + " library to a " + model + " library.");
     }
 
     CqlLibrary clonedCqlLibrary = cqlLibrary.toBuilder().build(); // creates a shallow copy
@@ -262,14 +263,19 @@ public class VersionService {
     return isQiCore411AndHasOtherQiCoreLibrary;
   }
 
-  /** Returns false if a QI-Core 6.0.0 versioned library is drafted with an older model version */
+  /**
+   * Validates draft transitions between QI-Core 4.1.1, QI-Core 6.0.0, and US Quality Core 0.5.0.
+   */
   boolean isValidDraftableVersion(CqlLibrary cqlLibrary, String model) {
-    boolean valid = true;
-    if (ModelType.QI_CORE_6_0_0.getValue().equals(cqlLibrary.getModel())
-        && ModelType.QI_CORE.getValue().equals(model)) {
-      valid = false;
+    ModelType source = ModelType.valueOfName(cqlLibrary.getModel());
+    ModelType target = ModelType.valueOfName(model);
+    if (source == ModelType.US_QUALITY_CORE_0_5_0) {
+      return target != ModelType.QI_CORE && target != ModelType.QI_CORE_6_0_0;
     }
-    return valid;
+    if (source == ModelType.QI_CORE || source == ModelType.QI_CORE_6_0_0) {
+      return target != ModelType.QI_CORE;
+    }
+    return true;
   }
 
   private String updateUsingStatement(String model, String cql) {
