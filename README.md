@@ -2,6 +2,18 @@
 
 This is a Spring Boot micro-service which is responsible for operations associated with the MADiE Measure Micro Frontend.
 
+## Draft model compatibility
+
+`POST /cql-libraries/draft/{id}` validates the requested model against the versioned library's model:
+
+| Source model | Allowed draft models |
+| --- | --- |
+| QI-Core v4.1.1 | QI-Core v6.0.0, US Quality Core v0.5.0 |
+| QI-Core v6.0.0 | QI-Core v6.0.0, US Quality Core v0.5.0 |
+| US Quality Core v0.5.0 | US Quality Core v0.5.0 |
+
+This table applies only to transitions between these three models. Transitions involving other models retain their existing behavior. Invalid transitions return HTTP 400 with a draft error identifying the source and target models. Existing authorization, single-draft, and newer-version restrictions still apply.
+
 ## Running Locally
 
 The application can be run as a spring-boot application. It requires a locally running MongoDb instance.

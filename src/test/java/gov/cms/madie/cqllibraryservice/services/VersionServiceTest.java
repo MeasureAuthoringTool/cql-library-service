@@ -22,9 +22,14 @@ import gov.cms.madie.cqllibraryservice.repositories.CqlLibraryRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.Arrays;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -291,6 +296,77 @@ class VersionServiceTest {
                 "testCqlLibraryId", "Library1", ModelType.QI_CORE.getValue(), "randomUser"));
   }
 
+  private static Stream<Arguments> draftModelTransitions() {
+    Set<String> blockedTransitions =
+        Set.of(
+            "QI_CORE->QI_CORE",
+            "QI_CORE_6_0_0->QI_CORE",
+            "US_QUALITY_CORE_0_5_0->QI_CORE",
+            "US_QUALITY_CORE_0_5_0->QI_CORE_6_0_0");
+    return Arrays.stream(ModelType.values())
+        .flatMap(
+            source ->
+                Arrays.stream(ModelType.values())
+                    .map(
+                        target ->
+                            Arguments.of(
+                                source,
+                                target,
+                                !blockedTransitions.contains(
+                                    source.name() + "->" + target.name()))));
+  }
+
+  @ParameterizedTest(name = "{0} -> {1}: allowed={2}")
+  @MethodSource("draftModelTransitions")
+  void testCreateDraftValidatesModelCompatibility(
+      ModelType source, ModelType target, boolean allowed) {
+    CqlLibrary library =
+        existingCqlLibrary.toBuilder()
+            .cqlLibraryName("TestLibrary")
+            .draft(false)
+            .model(source.getValue())
+            .build();
+    when(cqlLibraryService.findCqlLibraryById(library.getId(), "testUser")).thenReturn(library);
+    if (source == ModelType.QI_CORE) {
+      when(cqlLibraryService.getLibrariesByLibrarySetId(library.getLibrarySetId(), true, null))
+          .thenReturn(List.of());
+    }
+
+    if (allowed) {
+      when(cqlLibraryRepository.save(any(CqlLibrary.class)))
+          .thenAnswer(invocation -> invocation.getArgument(0, CqlLibrary.class));
+
+      CqlLibrary draft =
+          versionService.createDraft(
+              library.getId(), library.getCqlLibraryName(), target.getValue(), "testUser");
+
+      assertEquals(target.getValue(), draft.getModel());
+      assertEquals(library.getVersion(), draft.getVersion());
+      assertTrue(draft.isDraft());
+      verify(cqlLibraryRepository).save(draft);
+    } else {
+      ResourceNotDraftableException exception =
+          assertThrows(
+              ResourceNotDraftableException.class,
+              () ->
+                  versionService.createDraft(
+                      library.getId(), library.getCqlLibraryName(), target.getValue(), "testUser"));
+
+      assertThat(
+          exception.getMessage(),
+          containsString(
+              "You cannot draft a "
+                  + source.getValue()
+                  + " library to a "
+                  + target.getValue()
+                  + " library."));
+      assertEquals(source.getValue(), library.getModel());
+      assertFalse(library.isDraft());
+      verify(cqlLibraryRepository, never()).save(any(CqlLibrary.class));
+      verifyNoInteractions(actionLogService);
+    }
+  }
+
   @Test
   void testCreateDraftSuccesfullyDraftsForSharedUser() {
     AclSpecification aclSpecification = new AclSpecification();
@@ -323,7 +399,10 @@ class VersionServiceTest {
         .thenReturn((List.of(libraryDto)));
 
     versionService.createDraft(
-        "testCqlLibraryId", "testNewCqlLibraryName", ModelType.QI_CORE.getValue(), "sharedUser");
+        "testCqlLibraryId",
+        "testNewCqlLibraryName",
+        ModelType.QI_CORE_6_0_0.getValue(),
+        "sharedUser");
     verify(cqlLibraryRepository, times(1)).save(cqlLibraryArgumentCaptor.capture());
     CqlLibrary savedValue = cqlLibraryArgumentCaptor.getValue();
 
@@ -353,7 +432,10 @@ class VersionServiceTest {
         .thenReturn((List.of(libraryDto)));
 
     versionService.createDraft(
-        "testCqlLibraryId", "testNewCqlLibraryName", ModelType.QI_CORE.getValue(), "testUser");
+        "testCqlLibraryId",
+        "testNewCqlLibraryName",
+        ModelType.QI_CORE_6_0_0.getValue(),
+        "testUser");
     verify(cqlLibraryRepository, times(1)).save(cqlLibraryArgumentCaptor.capture());
     CqlLibrary savedValue = cqlLibraryArgumentCaptor.getValue();
 
