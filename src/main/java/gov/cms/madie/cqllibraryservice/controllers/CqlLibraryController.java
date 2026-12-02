@@ -2,30 +2,27 @@ package gov.cms.madie.cqllibraryservice.controllers;
 
 import gov.cms.madie.cqllibraryservice.dto.*;
 import gov.cms.madie.cqllibraryservice.exceptions.InvalidIdException;
+import gov.cms.madie.cqllibraryservice.exceptions.ResourceNotFoundException;
 import gov.cms.madie.cqllibraryservice.locks.CqlLibraryLock;
+import gov.cms.madie.cqllibraryservice.repositories.CqlLibraryRepository;
 import gov.cms.madie.cqllibraryservice.services.*;
 import gov.cms.madie.cqllibraryservice.utils.PaginationUtils;
 import gov.cms.madie.models.access.AclSpecification;
 import gov.cms.madie.models.common.Action;
 import gov.cms.madie.models.common.ActionType;
 import gov.cms.madie.models.common.OwnershipType;
-import gov.cms.madie.models.dto.LibraryUsage;
+import gov.cms.madie.models.common.Version;
 import gov.cms.madie.models.dto.CqlLibraryDto;
+import gov.cms.madie.models.dto.LibraryUsage;
 import gov.cms.madie.models.library.CqlLibrary;
 import gov.cms.madie.models.library.CqlLibraryDraft;
-import gov.cms.madie.models.common.Version;
-import gov.cms.madie.cqllibraryservice.repositories.CqlLibraryRepository;
-
 import java.security.Principal;
 import java.time.Instant;
 import java.util.*;
-
-import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.lang3.StringUtils;
-
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -33,8 +30,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-
-import gov.cms.madie.cqllibraryservice.exceptions.ResourceNotFoundException;
 
 @Slf4j
 @RestController
@@ -50,6 +45,7 @@ public class CqlLibraryController {
   private final CqlDifferentiatorService cqlDifferentiatorService;
   private final CqlLibraryLockService cqlLibraryLockService;
   private final AppConfigService appConfigService;
+  private final LibraryVersionRevertService libraryVersionRevertService;
 
   @PutMapping("/searches")
   public ResponseEntity<Page<LibraryListDTO>> fetchLibrariesByCriteria(
@@ -205,6 +201,17 @@ public class CqlLibraryController {
             principal.getName().toLowerCase());
     log.debug("output: {}", output);
     return ResponseEntity.status(HttpStatus.CREATED).body(output);
+  }
+
+  @PutMapping("/{id}/change-version")
+  public ResponseEntity<CqlLibrary> changeLibraryVersion(
+      @PathVariable("id") String id,
+      @RequestParam String inCorrectVersion,
+      @RequestParam String draftVersion,
+      Principal principal) {
+    return ResponseEntity.ok(
+        libraryVersionRevertService.revertVersion(
+            id, inCorrectVersion, draftVersion, principal.getName().toLowerCase()));
   }
 
   @GetMapping(
