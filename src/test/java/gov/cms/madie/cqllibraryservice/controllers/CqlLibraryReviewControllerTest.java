@@ -39,6 +39,16 @@ class CqlLibraryReviewControllerTest {
   private Principal principal;
   private CqlLibraryReview review;
 
+  @Test
+  void marksCommentsReadAsAuthenticatedUser() {
+    when(principal.getName()).thenReturn("TEST.User");
+    ResponseEntity<Void> response =
+        controller.markCommentsRead("lib-1", List.of("comment", "reply"), principal);
+    assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
+    verify(cqlLibraryReviewService)
+        .markCommentsRead("lib-1", List.of("comment", "reply"), "test.user");
+  }
+
   @BeforeEach
   void setUp() {
     principal = mock(Principal.class);
