@@ -4,8 +4,11 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +18,8 @@ import gov.cms.madie.models.common.Comment;
 import gov.cms.madie.models.library.CqlLibraryReview;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -30,6 +35,51 @@ class CqlLibraryReviewControllerMvcTest {
   @Autowired private MockMvc mockMvc;
   @MockitoBean private CqlLibraryReviewService reviewService;
   @MockitoBean private UserServiceClient userServiceClient;
+
+  @Test
+  void reviewNoteReadEndpointsUseTheEventTimestampAndAuthenticatedUser() throws Exception {
+    var stamp = java.time.Instant.parse("2026-12-02T00:00:00Z");
+    when(reviewService.isReviewNoteRead("lib-1", stamp, "reader")).thenReturn(true);
+    mockMvc
+        .perform(
+            get("/cql-libraries/lib-1/review/ready-note/read")
+                .principal(() -> "READER")
+                .param("markedForReviewAt", stamp.toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").value(true));
+    mockMvc
+        .perform(
+            post("/cql-libraries/lib-1/review/ready-note/read")
+                .principal(() -> "READER")
+                .param("markedForReviewAt", stamp.toString()))
+        .andExpect(status().isNoContent());
+    verify(reviewService).markReviewNoteRead("lib-1", stamp, "reader");
+  }
+
+  @Test
+  void readEndpointUsesPrincipalRatherThanClientSuppliedReader() throws Exception {
+    mockMvc
+        .perform(
+            post("/cql-libraries/lib-1/review/comments/read")
+                .principal(() -> "READER")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("[\"comment\",\"reply\"]"))
+        .andExpect(status().isNoContent());
+    verify(reviewService).markCommentsRead("lib-1", List.of("comment", "reply"), "reader");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"[]", "[\"\"]", "[null]"})
+  void rejectsInvalidReadIds(String body) throws Exception {
+    mockMvc
+        .perform(
+            post("/cql-libraries/lib-1/review/comments/read")
+                .principal(() -> "reader")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+        .andExpect(status().isBadRequest());
+    verifyNoInteractions(reviewService);
+  }
 
   @Test
   void reviewApiRoundTripsDeletedCommentWithNullContentAndReplies() throws Exception {

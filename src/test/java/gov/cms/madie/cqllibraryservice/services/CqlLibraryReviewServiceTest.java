@@ -29,6 +29,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import org.bson.Document;
+import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,6 +40,9 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 @ExtendWith(MockitoExtension.class)
 class CqlLibraryReviewServiceTest {
@@ -53,12 +59,131 @@ class CqlLibraryReviewServiceTest {
   @Mock private CqlLibraryAccessControlService cqlLibraryAccessControlService;
 
   @Mock private UserNameService userNameService;
+  @Mock private MongoTemplate mongoTemplate;
 
   @InjectMocks private CqlLibraryReviewService cqlLibraryReviewService;
 
   @Captor private ArgumentCaptor<CqlLibraryReview> reviewCaptor;
 
   private CqlLibraryReview review;
+
+  @Test
+  void reviewNoteReceiptsAreScopedToUserAndReadyEvent() {
+    Instant stamp = Instant.parse("2026-12-02T00:00:00Z");
+    review.setMarkedForReviewAt(stamp);
+    when(cqlLibraryReviewRepository.findByLibraryId("lib-1")).thenReturn(Optional.of(review));
+    cqlLibraryReviewService.markReviewNoteRead("lib-1", stamp, USERNAME);
+    ArgumentCaptor<Query> query = ArgumentCaptor.forClass(Query.class);
+    ArgumentCaptor<Update> update = ArgumentCaptor.forClass(Update.class);
+    verify(mongoTemplate).upsert(query.capture(), update.capture(), eq("reviewNoteReadReceipts"));
+    assertEquals(
+        "library:review-1:" + stamp.toEpochMilli() + ":" + USERNAME,
+        query.getValue().getQueryObject().get("_id"));
+    assertNotNull(
+        ((Document) update.getValue().getUpdateObject().get("$setOnInsert")).get("readAt"));
+    when(mongoTemplate.exists(any(Query.class), eq("reviewNoteReadReceipts")))
+        .thenReturn(true, false);
+    org.junit.jupiter.api.Assertions.assertTrue(
+        cqlLibraryReviewService.isReviewNoteRead("lib-1", stamp, USERNAME));
+    org.junit.jupiter.api.Assertions.assertFalse(
+        cqlLibraryReviewService.isReviewNoteRead("lib-1", stamp, "another-reader"));
+    verify(cqlLibraryReviewRepository, never()).save(any());
+  }
+
+  @Test
+  void staleOrMissingReviewNoteCannotBeMarkedRead() {
+    Instant stamp = Instant.parse("2026-12-02T00:00:00Z");
+    when(cqlLibraryReviewRepository.findByLibraryId("lib-1")).thenReturn(Optional.of(review));
+    assertThrows(
+        ResourceNotFoundException.class,
+        () -> cqlLibraryReviewService.markReviewNoteRead("lib-1", stamp, USERNAME));
+    review.setMarkedForReviewAt(stamp.plusSeconds(1));
+    assertThrows(
+        ResourceNotFoundException.class,
+        () -> cqlLibraryReviewService.markReviewNoteRead("lib-1", stamp, USERNAME));
+    verify(mongoTemplate, never()).upsert(any(Query.class), any(Update.class), anyString());
+  }
+
+  @Test
+  void marksOnlyRequestedLiveEntriesReadWithoutReplacingTheReview() {
+    when(cqlLibraryReviewRepository.existsByLibraryId("lib-1")).thenReturn(true);
+    String id = "507f1f77bcf86cd799439011";
+    cqlLibraryReviewService.markCommentsRead("lib-1", List.of(id, "reply"), USERNAME);
+    ArgumentCaptor<Query> queries = ArgumentCaptor.forClass(Query.class);
+    ArgumentCaptor<Update> updates = ArgumentCaptor.forClass(Update.class);
+    verify(mongoTemplate, times(2))
+        .updateFirst(queries.capture(), updates.capture(), eq(CqlLibraryReview.class));
+    assertEquals(new Document("libraryId", "lib-1"), queries.getValue().getQueryObject());
+    List<Update> writes = updates.getAllValues();
+    assertEquals(
+        Set.of("comments.$[entry].readBy"),
+        ((Document) writes.get(0).getUpdateObject().get("$addToSet")).keySet());
+    Comment.ReadStatus receipt =
+        (Comment.ReadStatus)
+            ((Document) writes.get(0).getUpdateObject().get("$addToSet"))
+                .get("comments.$[entry].readBy");
+    assertEquals(USERNAME, receipt.getHarpId());
+    assertNotNull(receipt.getReadAt());
+    Document expectedFilter =
+        new Document("entry._id", new Document("$in", List.of(new ObjectId(id), "reply")))
+            .append("entry.content", new Document("$ne", null))
+            .append("entry.readBy.harpId", new Document("$ne", USERNAME));
+    assertEquals(expectedFilter, writes.get(0).getArrayFilters().get(0).asDocument());
+    assertEquals(expectedFilter, writes.get(1).getArrayFilters().get(1).asDocument());
+    assertEquals(
+        new Document("thread.replies", new Document("$type", 4)),
+        writes.get(1).getArrayFilters().get(0).asDocument());
+    verify(cqlLibraryReviewRepository, never()).save(any());
+  }
+
+  @Test
+  void cannotMarkCommentsOnMissingReviewRead() {
+    assertThrows(
+        ResourceNotFoundException.class,
+        () -> cqlLibraryReviewService.markCommentsRead("missing", List.of("comment"), USERNAME));
+    verify(mongoTemplate, never())
+        .updateFirst(any(Query.class), any(Update.class), eq(CqlLibraryReview.class));
+  }
+
+  @Test
+  void ordinaryEditsCannotOverwriteStoredReadReceipts() {
+    Comment.ReadStatus receipt =
+        Comment.ReadStatus.builder().harpId("reader").readAt(Instant.now()).build();
+    Comment reply =
+        Comment.builder()
+            .id("reply")
+            .harpId(USERNAME)
+            .content("reply")
+            .readBy(Set.of(receipt))
+            .build();
+    Comment parent =
+        Comment.builder()
+            .id("parent")
+            .harpId(USERNAME)
+            .content("comment")
+            .readBy(Set.of(receipt))
+            .replies(List.of(reply))
+            .build();
+    review.setComments(List.of(parent));
+    when(cqlLibraryReviewRepository.findByLibraryId("lib-1")).thenReturn(Optional.of(review));
+    when(cqlLibraryReviewRepository.save(any()))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    CqlLibraryReview payload =
+        CqlLibraryReview.builder()
+            .comments(
+                List.of(
+                    parent.toBuilder()
+                        .content("edit")
+                        .readBy(Set.of())
+                        .replies(
+                            List.of(
+                                reply.toBuilder().content("edit reply").readBy(Set.of()).build()))
+                        .build()))
+            .build();
+    CqlLibraryReview saved = cqlLibraryReviewService.updateReview("lib-1", payload, USERNAME);
+    assertEquals(Set.of(receipt), saved.getComments().get(0).getReadBy());
+    assertEquals(Set.of(receipt), saved.getComments().get(0).getReplies().get(0).getReadBy());
+  }
 
   @BeforeEach
   void setUp() {

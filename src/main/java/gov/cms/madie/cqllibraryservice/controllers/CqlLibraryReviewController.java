@@ -4,7 +4,11 @@ import gov.cms.madie.cqllibraryservice.dto.LibraryListDTO;
 import gov.cms.madie.cqllibraryservice.services.CqlLibraryReviewService;
 import gov.cms.madie.models.common.OwnershipType;
 import gov.cms.madie.models.library.CqlLibraryReview;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import java.security.Principal;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +23,36 @@ import org.springframework.web.bind.annotation.*;
 public class CqlLibraryReviewController {
 
   private final CqlLibraryReviewService cqlLibraryReviewService;
+
+  @GetMapping("/{libraryId}/review/ready-note/read")
+  public ResponseEntity<Boolean> isReviewNoteRead(
+      @PathVariable String libraryId,
+      @RequestParam Instant markedForReviewAt,
+      Principal principal) {
+    return ResponseEntity.ok(
+        cqlLibraryReviewService.isReviewNoteRead(
+            libraryId, markedForReviewAt, principal.getName().toLowerCase(java.util.Locale.ROOT)));
+  }
+
+  @PostMapping("/{libraryId}/review/ready-note/read")
+  public ResponseEntity<Void> markReviewNoteRead(
+      @PathVariable String libraryId,
+      @RequestParam Instant markedForReviewAt,
+      Principal principal) {
+    cqlLibraryReviewService.markReviewNoteRead(
+        libraryId, markedForReviewAt, principal.getName().toLowerCase(java.util.Locale.ROOT));
+    return ResponseEntity.noContent().build();
+  }
+
+  @PostMapping("/{libraryId}/review/comments/read")
+  public ResponseEntity<Void> markCommentsRead(
+      @PathVariable String libraryId,
+      @Valid @RequestBody @NotEmpty List<@NotBlank String> commentIds,
+      Principal principal) {
+    cqlLibraryReviewService.markCommentsRead(
+        libraryId, commentIds, principal.getName().toLowerCase(java.util.Locale.ROOT));
+    return ResponseEntity.noContent().build();
+  }
 
   @PostMapping("/{libraryId}/review")
   public ResponseEntity<CqlLibraryReview> createReview(
