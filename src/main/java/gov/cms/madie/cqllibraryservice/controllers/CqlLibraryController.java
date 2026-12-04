@@ -203,15 +203,20 @@ public class CqlLibraryController {
     return ResponseEntity.status(HttpStatus.CREATED).body(output);
   }
 
-  @PutMapping("/{id}/change-version")
+  @PutMapping("/{id}/correct-version")
   public ResponseEntity<CqlLibrary> changeLibraryVersion(
       @PathVariable("id") String id,
       @RequestParam String inCorrectVersion,
       @RequestParam String draftVersion,
       Principal principal) {
     return ResponseEntity.ok(
-        libraryVersionRevertService.revertVersion(
-            id, inCorrectVersion, draftVersion, principal.getName().toLowerCase()));
+        libraryVersionRevertService.revertToDraftVersion(
+            id,
+            inCorrectVersion,
+            draftVersion,
+            principal.getName().toLowerCase(),
+            null,
+            false));
   }
 
   @GetMapping(

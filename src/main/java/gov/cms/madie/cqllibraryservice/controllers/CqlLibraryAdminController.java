@@ -1,49 +1,48 @@
 package gov.cms.madie.cqllibraryservice.controllers;
 
+import gov.cms.madie.cqllibraryservice.dto.IgPackageInstallRequest;
+import gov.cms.madie.cqllibraryservice.dto.LibraryListDTO;
+import gov.cms.madie.cqllibraryservice.dto.LibrarySearchCriteria;
+import gov.cms.madie.cqllibraryservice.dto.UserLibrariesDTO;
+import gov.cms.madie.cqllibraryservice.exceptions.HarpIdMismatchException;
+import gov.cms.madie.cqllibraryservice.exceptions.ResourceNotFoundException;
+import gov.cms.madie.cqllibraryservice.services.AdminService;
+import gov.cms.madie.cqllibraryservice.services.CqlLibraryLockService;
+import gov.cms.madie.cqllibraryservice.services.CqlLibraryService;
+import gov.cms.madie.cqllibraryservice.services.IgPackageService;
+import gov.cms.madie.cqllibraryservice.services.LibraryVersionRevertService;
+import gov.cms.madie.cqllibraryservice.services.UserLibraryExportService;
+import gov.cms.madie.cqllibraryservice.utils.PaginationUtils;
+import gov.cms.madie.models.access.AclOperation;
+import gov.cms.madie.models.access.AclSpecification;
+import gov.cms.madie.models.common.OwnershipType;
+import gov.cms.madie.models.library.CqlLibrary;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
-import gov.cms.madie.cqllibraryservice.dto.IgPackageInstallRequest;
-import gov.cms.madie.cqllibraryservice.dto.LibraryListDTO;
-import gov.cms.madie.cqllibraryservice.dto.LibrarySearchCriteria;
-import gov.cms.madie.cqllibraryservice.dto.UserLibrariesDTO;
-import gov.cms.madie.cqllibraryservice.services.AdminService;
-import gov.cms.madie.cqllibraryservice.services.IgPackageService;
-import gov.cms.madie.cqllibraryservice.services.UserLibraryExportService;
-import gov.cms.madie.cqllibraryservice.utils.PaginationUtils;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.util.CollectionUtils;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.util.HtmlUtils;
-
-import gov.cms.madie.cqllibraryservice.exceptions.HarpIdMismatchException;
-import gov.cms.madie.cqllibraryservice.exceptions.ResourceNotFoundException;
-import gov.cms.madie.cqllibraryservice.services.CqlLibraryLockService;
-import gov.cms.madie.cqllibraryservice.services.CqlLibraryService;
-import gov.cms.madie.models.access.AclOperation;
-import gov.cms.madie.models.access.AclSpecification;
-import gov.cms.madie.models.common.OwnershipType;
-import gov.cms.madie.models.library.CqlLibrary;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @RestController
@@ -54,6 +53,7 @@ public class CqlLibraryAdminController {
   private final CqlLibraryLockService cqlLibraryLockService;
   private final CqlLibraryService cqlLibraryService;
   private final AdminService adminService;
+  private final LibraryVersionRevertService libraryVersionRevertService;
   private final IgPackageService igPackageService;
   private final UserLibraryExportService userLibraryExportService;
 
@@ -158,7 +158,8 @@ public class CqlLibraryAdminController {
         HtmlUtils.htmlEscape(inCorrectVersion),
         HtmlUtils.htmlEscape(draftVersion));
     return ResponseEntity.ok(
-        adminService.correctLibraryVersion(id, inCorrectVersion, draftVersion, harpId, username));
+        libraryVersionRevertService.revertToDraftVersion(
+            id, inCorrectVersion, draftVersion, username, harpId, true));
   }
 
   @DeleteMapping("/{id}")

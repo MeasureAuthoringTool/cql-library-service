@@ -2,11 +2,13 @@ package gov.cms.madie.cqllibraryservice.services;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import gov.cms.madie.cqllibraryservice.exceptions.BadRequestObjectException;
 import gov.cms.madie.cqllibraryservice.exceptions.GeneralConflictException;
+import gov.cms.madie.cqllibraryservice.exceptions.HarpIdMismatchException;
 import gov.cms.madie.cqllibraryservice.exceptions.PermissionDeniedException;
 import gov.cms.madie.cqllibraryservice.exceptions.ResourceNotDraftableException;
 import gov.cms.madie.cqllibraryservice.exceptions.ResourceNotFoundException;
@@ -80,7 +82,8 @@ class LibraryVersionRevertServiceTest {
     when(cqlLibraryRepository.save(any(CqlLibrary.class))).thenAnswer(i -> i.getArgument(0));
 
     CqlLibrary result =
-        libraryVersionRevertService.revertVersion(LIBRARY_ID, "1.0.001", "1.0.000", OWNER);
+        libraryVersionRevertService.revertToDraftVersion(
+            LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false);
 
     assertEquals("1.0.000", result.getVersion().toString());
     assertTrue(result.isDraft());
@@ -107,7 +110,9 @@ class LibraryVersionRevertServiceTest {
 
     assertThrows(
         ResourceNotFoundException.class,
-        () -> libraryVersionRevertService.revertVersion(LIBRARY_ID, "2.0.000", "1.0.000", OWNER));
+        () ->
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "2.0.000", "1.0.000", OWNER, null, false));
     verifyNoInteractions(actionLogService);
   }
 
@@ -119,7 +124,9 @@ class LibraryVersionRevertServiceTest {
 
     assertThrows(
         ResourceNotFoundException.class,
-        () -> libraryVersionRevertService.revertVersion(LIBRARY_ID, "1.0.001", "1.0.000", OWNER));
+        () ->
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false));
   }
 
   @Test
@@ -133,8 +140,8 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         PermissionDeniedException.class,
         () ->
-            libraryVersionRevertService.revertVersion(
-                LIBRARY_ID, "1.0.001", "1.0.000", "other.user"));
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "1.0.001", "1.0.000", "other.user", null, false));
     verify(cqlLibraryRepository, never()).save(any(CqlLibrary.class));
   }
 
@@ -147,7 +154,9 @@ class LibraryVersionRevertServiceTest {
 
     assertThrows(
         ResourceNotDraftableException.class,
-        () -> libraryVersionRevertService.revertVersion(LIBRARY_ID, "1.0.001", "1.0.000", OWNER));
+        () ->
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false));
   }
 
   @Test
@@ -160,7 +169,9 @@ class LibraryVersionRevertServiceTest {
     BadRequestObjectException exception =
         assertThrows(
             BadRequestObjectException.class,
-            () -> libraryVersionRevertService.revertVersion(LIBRARY_ID, "1.0.001", "1.0.0", OWNER));
+            () ->
+                libraryVersionRevertService.revertToDraftVersion(
+                    LIBRARY_ID, "1.0.001", "1.0.0", OWNER, null, false));
     assertEquals(LibraryVersionRevertService.VERSION_FORMAT_ERROR, exception.getMessage());
   }
 
@@ -173,7 +184,9 @@ class LibraryVersionRevertServiceTest {
 
     assertThrows(
         BadRequestObjectException.class,
-        () -> libraryVersionRevertService.revertVersion(LIBRARY_ID, "1.0.001", null, OWNER));
+        () ->
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "1.0.001", null, OWNER, null, false));
   }
 
   @Test
@@ -187,7 +200,8 @@ class LibraryVersionRevertServiceTest {
         assertThrows(
             GeneralConflictException.class,
             () ->
-                libraryVersionRevertService.revertVersion(LIBRARY_ID, "1.0.001", "1.0.002", OWNER));
+                libraryVersionRevertService.revertToDraftVersion(
+                    LIBRARY_ID, "1.0.001", "1.0.002", OWNER, null, false));
     assertEquals(LibraryVersionRevertService.VERSION_LOWER_ERROR, exception.getMessage());
   }
 
@@ -200,7 +214,9 @@ class LibraryVersionRevertServiceTest {
 
     assertThrows(
         GeneralConflictException.class,
-        () -> libraryVersionRevertService.revertVersion(LIBRARY_ID, "1.0.001", "1.0.001", OWNER));
+        () ->
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "1.0.001", "1.0.001", OWNER, null, false));
   }
 
   @Test
@@ -216,7 +232,8 @@ class LibraryVersionRevertServiceTest {
         assertThrows(
             GeneralConflictException.class,
             () ->
-                libraryVersionRevertService.revertVersion(LIBRARY_ID, "1.0.001", "1.0.000", OWNER));
+                libraryVersionRevertService.revertToDraftVersion(
+                    LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false));
     assertEquals(LibraryVersionRevertService.VERSION_DUPLICATE_ERROR, exception.getMessage());
   }
 
@@ -233,7 +250,8 @@ class LibraryVersionRevertServiceTest {
     when(cqlLibraryRepository.save(any(CqlLibrary.class))).thenAnswer(i -> i.getArgument(0));
 
     CqlLibrary result =
-        libraryVersionRevertService.revertVersion(LIBRARY_ID, "1.0.001", "1.0.000", OWNER);
+        libraryVersionRevertService.revertToDraftVersion(
+            LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false);
 
     assertEquals("1.0.000", result.getVersion().toString());
   }
@@ -252,7 +270,7 @@ class LibraryVersionRevertServiceTest {
     assertEquals(
         "1.0.000",
         libraryVersionRevertService
-            .revertVersion(LIBRARY_ID, "1.0.001", "1.0.000", OWNER)
+            .revertToDraftVersion(LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false)
             .getVersion()
             .toString());
   }
@@ -271,9 +289,228 @@ class LibraryVersionRevertServiceTest {
     when(cqlLibraryRepository.save(any(CqlLibrary.class))).thenAnswer(i -> i.getArgument(0));
 
     CqlLibrary result =
-        libraryVersionRevertService.revertVersion(LIBRARY_ID, "3.2.003", "3.1.999", OWNER);
+        libraryVersionRevertService.revertToDraftVersion(
+            LIBRARY_ID, "3.2.003", "3.1.999", OWNER, null, false);
 
     assertEquals("3.1.999", result.getVersion().toString());
     assertTrue(result.getCql().contains("library TestLibrary version '3.1.999'"));
+  }
+
+  /*
+   * Admin flow. It shares every step below authorization with the owner / shared-user flow,
+   * so these cover what differs: the HARP id check, the original error wording, the
+   * " by MADiE Admin" audit suffix, and the absence of the new format rule. They replace the
+   * revert tests that used to live in AdminServiceTest.
+   */
+
+  @Test
+  void revertVersionAsAdminRevertsLibraryToDraftAtLowerVersion() {
+    CqlLibrary library = versionedLibrary();
+    when(cqlLibraryService.findCqlLibraryById(LIBRARY_ID, "admin.user")).thenReturn(library);
+    when(cqlLibraryRepository.findByLibrarySetIdAndDraftAndActive(LIBRARY_SET_ID, true, true))
+        .thenReturn(Collections.emptyList());
+    when(cqlLibraryRepository.findByLibrarySetIdAndActive(LIBRARY_SET_ID, true))
+        .thenReturn(List.of(library));
+    stubVersionLines();
+    when(cqlLibraryRepository.save(any(CqlLibrary.class))).thenAnswer(i -> i.getArgument(0));
+
+    CqlLibrary result =
+        libraryVersionRevertService.revertToDraftVersion(
+            LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", OWNER, true);
+
+    assertEquals("1.0.000", result.getVersion().toString());
+    assertTrue(result.isDraft());
+    assertTrue(result.getCql().contains("library TestLibrary version '1.0.000'"));
+    assertEquals("admin.user", result.getLastModifiedBy());
+
+    // the admin screen authorizes on the submitted HARP id, not on the acting user
+    verify(cqlLibraryAccessControlService, never())
+        .checkAccessPermissions(any(CqlLibrary.class), anyString());
+
+    ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
+    verify(actionLogService)
+        .logAction(
+            eq(LIBRARY_ID),
+            eq(ActionType.VERSION_REVERT),
+            eq("admin.user"),
+            eq("actionLog"),
+            messageCaptor.capture());
+    assertEquals(
+        "Reverted from version 1.0.001 to 1.0.000 by MADiE Admin", messageCaptor.getValue());
+  }
+
+  @Test
+  void revertVersionAsAdminThrowsWhenCurrentVersionDoesNotMatch() {
+    when(cqlLibraryService.findCqlLibraryById(LIBRARY_ID, "admin.user"))
+        .thenReturn(versionedLibrary());
+
+    assertThrows(
+        ResourceNotFoundException.class,
+        () ->
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "2.0.000", "1.0.000", "admin.user", OWNER, true));
+    verifyNoInteractions(actionLogService);
+  }
+
+  @Test
+  void revertVersionAsAdminThrowsWhenLibraryHasNoVersion() {
+    CqlLibrary library = versionedLibrary();
+    library.setVersion(null);
+    when(cqlLibraryService.findCqlLibraryById(LIBRARY_ID, "admin.user")).thenReturn(library);
+
+    assertThrows(
+        ResourceNotFoundException.class,
+        () ->
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", OWNER, true));
+  }
+
+  @Test
+  void revertVersionAsAdminThrowsWhenHarpIdDoesNotMatchOwner() {
+    when(cqlLibraryService.findCqlLibraryById(LIBRARY_ID, "admin.user"))
+        .thenReturn(versionedLibrary());
+
+    assertThrows(
+        HarpIdMismatchException.class,
+        () ->
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", "someone.else", true));
+    verify(cqlLibraryRepository, never()).save(any(CqlLibrary.class));
+  }
+
+  @Test
+  void revertVersionAsAdminThrowsWhenLibrarySetIsMissing() {
+    CqlLibrary library = versionedLibrary();
+    library.setLibrarySet(null);
+    when(cqlLibraryService.findCqlLibraryById(LIBRARY_ID, "admin.user")).thenReturn(library);
+
+    assertThrows(
+        HarpIdMismatchException.class,
+        () ->
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", OWNER, true));
+  }
+
+  @Test
+  void revertVersionAsAdminThrowsWhenAnotherDraftExistsInTheSet() {
+    when(cqlLibraryService.findCqlLibraryById(LIBRARY_ID, "admin.user"))
+        .thenReturn(versionedLibrary());
+    when(cqlLibraryRepository.findByLibrarySetIdAndDraftAndActive(LIBRARY_SET_ID, true, true))
+        .thenReturn(List.of(CqlLibrary.builder().id("other-draft").draft(true).build()));
+
+    assertThrows(
+        ResourceNotDraftableException.class,
+        () ->
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", OWNER, true));
+  }
+
+  @Test
+  void revertVersionAsAdminAllowsRevertWhenTheLibraryItselfIsTheOnlyDraftInTheSet() {
+    CqlLibrary library = versionedLibrary();
+    when(cqlLibraryService.findCqlLibraryById(LIBRARY_ID, "admin.user")).thenReturn(library);
+    when(cqlLibraryRepository.findByLibrarySetIdAndDraftAndActive(LIBRARY_SET_ID, true, true))
+        .thenReturn(List.of(CqlLibrary.builder().id(LIBRARY_ID).draft(true).build()));
+    when(cqlLibraryRepository.findByLibrarySetIdAndActive(LIBRARY_SET_ID, true))
+        .thenReturn(List.of(library));
+    stubVersionLines();
+    when(cqlLibraryRepository.save(any(CqlLibrary.class))).thenAnswer(i -> i.getArgument(0));
+
+    CqlLibrary result =
+        libraryVersionRevertService.revertToDraftVersion(
+            LIBRARY_ID, "1.0.001", "0.9.999", "admin.user", OWNER, true);
+
+    assertEquals("0.9.999", result.getVersion().toString());
+  }
+
+  @Test
+  void revertVersionAsAdminThrowsWithTheOriginalMessageWhenNewVersionIsNotLower() {
+    when(cqlLibraryService.findCqlLibraryById(LIBRARY_ID, "admin.user"))
+        .thenReturn(versionedLibrary());
+    when(cqlLibraryRepository.findByLibrarySetIdAndDraftAndActive(LIBRARY_SET_ID, true, true))
+        .thenReturn(Collections.emptyList());
+
+    GeneralConflictException exception =
+        assertThrows(
+            GeneralConflictException.class,
+            () ->
+                libraryVersionRevertService.revertToDraftVersion(
+                    LIBRARY_ID, "1.0.001", "1.0.002", "admin.user", OWNER, true));
+    assertEquals(LibraryVersionRevertService.ADMIN_VERSION_LOWER_ERROR, exception.getMessage());
+  }
+
+  @Test
+  void revertVersionAsAdminThrowsWhenNewVersionEqualsCurrentVersion() {
+    when(cqlLibraryService.findCqlLibraryById(LIBRARY_ID, "admin.user"))
+        .thenReturn(versionedLibrary());
+    when(cqlLibraryRepository.findByLibrarySetIdAndDraftAndActive(LIBRARY_SET_ID, true, true))
+        .thenReturn(Collections.emptyList());
+
+    assertThrows(
+        GeneralConflictException.class,
+        () ->
+            libraryVersionRevertService.revertToDraftVersion(
+                LIBRARY_ID, "1.0.001", "1.0.001", "admin.user", OWNER, true));
+  }
+
+  @Test
+  void revertVersionAsAdminThrowsWithTheOriginalMessageWhenNewVersionWasAlreadyUsed() {
+    CqlLibrary library = versionedLibrary();
+    when(cqlLibraryService.findCqlLibraryById(LIBRARY_ID, "admin.user")).thenReturn(library);
+    when(cqlLibraryRepository.findByLibrarySetIdAndDraftAndActive(LIBRARY_SET_ID, true, true))
+        .thenReturn(Collections.emptyList());
+    when(cqlLibraryRepository.findByLibrarySetIdAndActive(LIBRARY_SET_ID, true))
+        .thenReturn(List.of(library, otherVersion("lib-old", "1.0.000")));
+
+    GeneralConflictException exception =
+        assertThrows(
+            GeneralConflictException.class,
+            () ->
+                libraryVersionRevertService.revertToDraftVersion(
+                    LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", OWNER, true));
+    assertEquals(LibraryVersionRevertService.ADMIN_VERSION_DUPLICATE_ERROR, exception.getMessage());
+  }
+
+  @Test
+  void rejectsAMalformedDraftVersionInBothFlows() {
+    CqlLibrary library = versionedLibrary();
+    when(cqlLibraryService.findCqlLibraryById(eq(LIBRARY_ID), anyString())).thenReturn(library);
+    when(cqlLibraryRepository.findByLibrarySetIdAndDraftAndActive(LIBRARY_SET_ID, true, true))
+        .thenReturn(Collections.emptyList());
+
+    // the #.#.### rule applies to the admin screen as well, with the same message
+    for (boolean isAdmin : new boolean[] {false, true}) {
+      BadRequestObjectException exception =
+          assertThrows(
+              BadRequestObjectException.class,
+              () ->
+                  libraryVersionRevertService.revertToDraftVersion(
+                      LIBRARY_ID, "1.0.001", "1.0.0", "admin.user", OWNER, isAdmin));
+      assertEquals(LibraryVersionRevertService.VERSION_FORMAT_ERROR, exception.getMessage());
+    }
+
+    verify(cqlLibraryRepository, never()).save(any(CqlLibrary.class));
+    verifyNoInteractions(actionLogService);
+  }
+
+  @Test
+  void rejectsABlankOrMissingDraftVersionRatherThanRevertingToZero() {
+    CqlLibrary library = versionedLibrary();
+    when(cqlLibraryService.findCqlLibraryById(eq(LIBRARY_ID), anyString())).thenReturn(library);
+    when(cqlLibraryRepository.findByLibrarySetIdAndDraftAndActive(LIBRARY_SET_ID, true, true))
+        .thenReturn(Collections.emptyList());
+
+    // Version.parse would read these as 0.0.000, which must never look like a valid lower version
+    for (String draftVersion : new String[] {"   ", null}) {
+      for (boolean isAdmin : new boolean[] {false, true}) {
+        assertThrows(
+            BadRequestObjectException.class,
+            () ->
+                libraryVersionRevertService.revertToDraftVersion(
+                    LIBRARY_ID, "1.0.001", draftVersion, "admin.user", OWNER, isAdmin));
+      }
+    }
+
+    verify(cqlLibraryRepository, never()).save(any(CqlLibrary.class));
   }
 }

@@ -9,7 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -2447,7 +2449,7 @@ public class CqlLibraryControllerMvcTest {
   }
 
   @Test
-  public void testChangeLibraryVersionRevertsToDraftVersion() throws Exception {
+  void testChangeLibraryVersionRevertsToDraftVersion() throws Exception {
     CqlLibrary reverted =
         CqlLibrary.builder()
             .id("Library1_ID")
@@ -2455,13 +2457,13 @@ public class CqlLibraryControllerMvcTest {
             .draft(true)
             .version(Version.parse("1.0.000"))
             .build();
-    when(libraryVersionRevertService.revertVersion(
-            anyString(), anyString(), anyString(), anyString()))
+    when(libraryVersionRevertService.revertToDraftVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenReturn(reverted);
 
     mockMvc
         .perform(
-            put("/cql-libraries/Library1_ID/change-version")
+            put("/cql-libraries/Library1_ID/correct-version")
                 .with(user(TEST_USER_ID))
                 .with(csrf())
                 .param("inCorrectVersion", "1.0.001")
@@ -2473,19 +2475,24 @@ public class CqlLibraryControllerMvcTest {
         .andExpect(jsonPath("$.version").value("1.0.000"));
 
     verify(libraryVersionRevertService, times(1))
-        .revertVersion(
-            eq("Library1_ID"), eq("1.0.001"), eq("1.0.000"), eq(TEST_USER_ID.toLowerCase()));
+        .revertToDraftVersion(
+            eq("Library1_ID"),
+            eq("1.0.001"),
+            eq("1.0.000"),
+            eq(TEST_USER_ID.toLowerCase()),
+            isNull(),
+            eq(false));
   }
 
   @Test
-  public void testChangeLibraryVersionReturnsNotFoundWhenVersionDoesNotMatch() throws Exception {
-    when(libraryVersionRevertService.revertVersion(
-            anyString(), anyString(), anyString(), anyString()))
+  void testChangeLibraryVersionReturnsNotFoundWhenVersionDoesNotMatch() throws Exception {
+    when(libraryVersionRevertService.revertToDraftVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(new ResourceNotFoundException("CQL Library", "Library1_ID"));
 
     mockMvc
         .perform(
-            put("/cql-libraries/Library1_ID/change-version")
+            put("/cql-libraries/Library1_ID/correct-version")
                 .with(user(TEST_USER_ID))
                 .with(csrf())
                 .param("inCorrectVersion", "9.9.999")
@@ -2496,14 +2503,14 @@ public class CqlLibraryControllerMvcTest {
   }
 
   @Test
-  public void testChangeLibraryVersionReturnsForbiddenWhenUserCannotEdit() throws Exception {
-    when(libraryVersionRevertService.revertVersion(
-            anyString(), anyString(), anyString(), anyString()))
+  void testChangeLibraryVersionReturnsForbiddenWhenUserCannotEdit() throws Exception {
+    when(libraryVersionRevertService.revertToDraftVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(new PermissionDeniedException("CQL Library", "Library1_ID", "test.user"));
 
     mockMvc
         .perform(
-            put("/cql-libraries/Library1_ID/change-version")
+            put("/cql-libraries/Library1_ID/correct-version")
                 .with(user(TEST_USER_ID))
                 .with(csrf())
                 .param("inCorrectVersion", "1.0.001")
@@ -2514,14 +2521,14 @@ public class CqlLibraryControllerMvcTest {
   }
 
   @Test
-  public void testChangeLibraryVersionReturnsBadRequestForMalformedVersion() throws Exception {
-    when(libraryVersionRevertService.revertVersion(
-            anyString(), anyString(), anyString(), anyString()))
+  void testChangeLibraryVersionReturnsBadRequestForMalformedVersion() throws Exception {
+    when(libraryVersionRevertService.revertToDraftVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(new BadRequestObjectException(LibraryVersionRevertService.VERSION_FORMAT_ERROR));
 
     mockMvc
         .perform(
-            put("/cql-libraries/Library1_ID/change-version")
+            put("/cql-libraries/Library1_ID/correct-version")
                 .with(user(TEST_USER_ID))
                 .with(csrf())
                 .param("inCorrectVersion", "1.0.001")
@@ -2532,15 +2539,15 @@ public class CqlLibraryControllerMvcTest {
   }
 
   @Test
-  public void testChangeLibraryVersionReturnsConflictForPreviouslyUsedVersion() throws Exception {
-    when(libraryVersionRevertService.revertVersion(
-            anyString(), anyString(), anyString(), anyString()))
+  void testChangeLibraryVersionReturnsConflictForPreviouslyUsedVersion() throws Exception {
+    when(libraryVersionRevertService.revertToDraftVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(
             new GeneralConflictException(LibraryVersionRevertService.VERSION_DUPLICATE_ERROR));
 
     mockMvc
         .perform(
-            put("/cql-libraries/Library1_ID/change-version")
+            put("/cql-libraries/Library1_ID/correct-version")
                 .with(user(TEST_USER_ID))
                 .with(csrf())
                 .param("inCorrectVersion", "1.0.001")
