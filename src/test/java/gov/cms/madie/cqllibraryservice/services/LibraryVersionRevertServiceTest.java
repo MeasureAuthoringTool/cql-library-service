@@ -82,7 +82,7 @@ class LibraryVersionRevertServiceTest {
     when(cqlLibraryRepository.save(any(CqlLibrary.class))).thenAnswer(i -> i.getArgument(0));
 
     CqlLibrary result =
-        libraryVersionRevertService.revertToDraftVersion(
+        libraryVersionRevertService.correctLibraryVersion(
             LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false);
 
     assertEquals("1.0.000", result.getVersion().toString());
@@ -111,7 +111,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         ResourceNotFoundException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "2.0.000", "1.0.000", OWNER, null, false));
     verifyNoInteractions(actionLogService);
   }
@@ -125,7 +125,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         ResourceNotFoundException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false));
   }
 
@@ -140,7 +140,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         PermissionDeniedException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "1.0.001", "1.0.000", "other.user", null, false));
     verify(cqlLibraryRepository, never()).save(any(CqlLibrary.class));
   }
@@ -155,7 +155,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         ResourceNotDraftableException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false));
   }
 
@@ -170,7 +170,7 @@ class LibraryVersionRevertServiceTest {
         assertThrows(
             BadRequestObjectException.class,
             () ->
-                libraryVersionRevertService.revertToDraftVersion(
+                libraryVersionRevertService.correctLibraryVersion(
                     LIBRARY_ID, "1.0.001", "1.0.0", OWNER, null, false));
     assertEquals(LibraryVersionRevertService.VERSION_FORMAT_ERROR, exception.getMessage());
   }
@@ -185,7 +185,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         BadRequestObjectException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "1.0.001", null, OWNER, null, false));
   }
 
@@ -200,7 +200,7 @@ class LibraryVersionRevertServiceTest {
         assertThrows(
             GeneralConflictException.class,
             () ->
-                libraryVersionRevertService.revertToDraftVersion(
+                libraryVersionRevertService.correctLibraryVersion(
                     LIBRARY_ID, "1.0.001", "1.0.002", OWNER, null, false));
     assertEquals(LibraryVersionRevertService.VERSION_LOWER_ERROR, exception.getMessage());
   }
@@ -215,7 +215,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         GeneralConflictException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "1.0.001", "1.0.001", OWNER, null, false));
   }
 
@@ -232,7 +232,7 @@ class LibraryVersionRevertServiceTest {
         assertThrows(
             GeneralConflictException.class,
             () ->
-                libraryVersionRevertService.revertToDraftVersion(
+                libraryVersionRevertService.correctLibraryVersion(
                     LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false));
     assertEquals(LibraryVersionRevertService.VERSION_DUPLICATE_ERROR, exception.getMessage());
   }
@@ -250,7 +250,7 @@ class LibraryVersionRevertServiceTest {
     when(cqlLibraryRepository.save(any(CqlLibrary.class))).thenAnswer(i -> i.getArgument(0));
 
     CqlLibrary result =
-        libraryVersionRevertService.revertToDraftVersion(
+        libraryVersionRevertService.correctLibraryVersion(
             LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false);
 
     assertEquals("1.0.000", result.getVersion().toString());
@@ -270,7 +270,7 @@ class LibraryVersionRevertServiceTest {
     assertEquals(
         "1.0.000",
         libraryVersionRevertService
-            .revertToDraftVersion(LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false)
+            .correctLibraryVersion(LIBRARY_ID, "1.0.001", "1.0.000", OWNER, null, false)
             .getVersion()
             .toString());
   }
@@ -289,7 +289,7 @@ class LibraryVersionRevertServiceTest {
     when(cqlLibraryRepository.save(any(CqlLibrary.class))).thenAnswer(i -> i.getArgument(0));
 
     CqlLibrary result =
-        libraryVersionRevertService.revertToDraftVersion(
+        libraryVersionRevertService.correctLibraryVersion(
             LIBRARY_ID, "3.2.003", "3.1.999", OWNER, null, false);
 
     assertEquals("3.1.999", result.getVersion().toString());
@@ -315,7 +315,7 @@ class LibraryVersionRevertServiceTest {
     when(cqlLibraryRepository.save(any(CqlLibrary.class))).thenAnswer(i -> i.getArgument(0));
 
     CqlLibrary result =
-        libraryVersionRevertService.revertToDraftVersion(
+        libraryVersionRevertService.correctLibraryVersion(
             LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", OWNER, true);
 
     assertEquals("1.0.000", result.getVersion().toString());
@@ -347,7 +347,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         ResourceNotFoundException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "2.0.000", "1.0.000", "admin.user", OWNER, true));
     verifyNoInteractions(actionLogService);
   }
@@ -361,7 +361,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         ResourceNotFoundException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", OWNER, true));
   }
 
@@ -373,7 +373,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         HarpIdMismatchException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", "someone.else", true));
     verify(cqlLibraryRepository, never()).save(any(CqlLibrary.class));
   }
@@ -387,7 +387,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         HarpIdMismatchException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", OWNER, true));
   }
 
@@ -401,7 +401,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         ResourceNotDraftableException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", OWNER, true));
   }
 
@@ -417,7 +417,7 @@ class LibraryVersionRevertServiceTest {
     when(cqlLibraryRepository.save(any(CqlLibrary.class))).thenAnswer(i -> i.getArgument(0));
 
     CqlLibrary result =
-        libraryVersionRevertService.revertToDraftVersion(
+        libraryVersionRevertService.correctLibraryVersion(
             LIBRARY_ID, "1.0.001", "0.9.999", "admin.user", OWNER, true);
 
     assertEquals("0.9.999", result.getVersion().toString());
@@ -434,7 +434,7 @@ class LibraryVersionRevertServiceTest {
         assertThrows(
             GeneralConflictException.class,
             () ->
-                libraryVersionRevertService.revertToDraftVersion(
+                libraryVersionRevertService.correctLibraryVersion(
                     LIBRARY_ID, "1.0.001", "1.0.002", "admin.user", OWNER, true));
     assertEquals(LibraryVersionRevertService.ADMIN_VERSION_LOWER_ERROR, exception.getMessage());
   }
@@ -449,7 +449,7 @@ class LibraryVersionRevertServiceTest {
     assertThrows(
         GeneralConflictException.class,
         () ->
-            libraryVersionRevertService.revertToDraftVersion(
+            libraryVersionRevertService.correctLibraryVersion(
                 LIBRARY_ID, "1.0.001", "1.0.001", "admin.user", OWNER, true));
   }
 
@@ -466,7 +466,7 @@ class LibraryVersionRevertServiceTest {
         assertThrows(
             GeneralConflictException.class,
             () ->
-                libraryVersionRevertService.revertToDraftVersion(
+                libraryVersionRevertService.correctLibraryVersion(
                     LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", OWNER, true));
     assertEquals(LibraryVersionRevertService.ADMIN_VERSION_DUPLICATE_ERROR, exception.getMessage());
   }
@@ -484,7 +484,7 @@ class LibraryVersionRevertServiceTest {
           assertThrows(
               BadRequestObjectException.class,
               () ->
-                  libraryVersionRevertService.revertToDraftVersion(
+                  libraryVersionRevertService.correctLibraryVersion(
                       LIBRARY_ID, "1.0.001", "1.0.0", "admin.user", OWNER, isAdmin));
       assertEquals(LibraryVersionRevertService.VERSION_FORMAT_ERROR, exception.getMessage());
     }
@@ -506,7 +506,7 @@ class LibraryVersionRevertServiceTest {
         assertThrows(
             BadRequestObjectException.class,
             () ->
-                libraryVersionRevertService.revertToDraftVersion(
+                libraryVersionRevertService.correctLibraryVersion(
                     LIBRARY_ID, "1.0.001", draftVersion, "admin.user", OWNER, isAdmin));
       }
     }

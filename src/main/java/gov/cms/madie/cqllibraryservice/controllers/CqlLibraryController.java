@@ -210,13 +210,8 @@ public class CqlLibraryController {
       @RequestParam String draftVersion,
       Principal principal) {
     return ResponseEntity.ok(
-        libraryVersionRevertService.revertToDraftVersion(
-            id,
-            inCorrectVersion,
-            draftVersion,
-            principal.getName().toLowerCase(),
-            null,
-            false));
+        libraryVersionRevertService.correctLibraryVersion(
+            id, inCorrectVersion, draftVersion, principal.getName().toLowerCase(), null, false));
   }
 
   @GetMapping(

@@ -48,7 +48,7 @@ public class LibraryVersionRevertService {
   private final VersionService versionService;
   private final ActionLogService actionLogService;
 
-  public CqlLibrary revertToDraftVersion(
+  public CqlLibrary correctLibraryVersion(
       String id,
       String inCorrectVersion,
       String draftVersion,
@@ -134,7 +134,6 @@ public class LibraryVersionRevertService {
       throw new GeneralConflictException(error);
     }
   }
-
 
   private void verifyDraftVersionIsUnused(CqlLibrary library, String draftVersion, String error) {
     Version requestedVersion = Version.parse(draftVersion);

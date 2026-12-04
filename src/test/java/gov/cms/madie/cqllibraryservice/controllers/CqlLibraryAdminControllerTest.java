@@ -171,7 +171,7 @@ public class CqlLibraryAdminControllerTest {
     when(principal.getName()).thenReturn("Admin.User");
     CqlLibrary reverted =
         CqlLibrary.builder().id("lib-1").version(Version.parse("1.0.000")).draft(true).build();
-    when(libraryVersionRevertService.revertToDraftVersion(
+    when(libraryVersionRevertService.correctLibraryVersion(
             "lib-1", "1.0.001", "1.0.000", "admin.user", "owner.harp", true))
         .thenReturn(reverted);
 
@@ -181,13 +181,13 @@ public class CqlLibraryAdminControllerTest {
     assertEquals(HttpStatus.OK, response.getStatusCode());
     assertEquals(reverted, response.getBody());
     verify(libraryVersionRevertService, times(1))
-        .revertToDraftVersion("lib-1", "1.0.001", "1.0.000", "admin.user", "owner.harp", true);
+        .correctLibraryVersion("lib-1", "1.0.001", "1.0.000", "admin.user", "owner.harp", true);
   }
 
   @Test
   void testCorrectLibraryVersionPropagatesServiceFailures() {
     when(principal.getName()).thenReturn("admin.user");
-    when(libraryVersionRevertService.revertToDraftVersion(
+    when(libraryVersionRevertService.correctLibraryVersion(
             anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(
             new GeneralConflictException(

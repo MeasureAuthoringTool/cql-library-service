@@ -130,7 +130,7 @@ public class CqlLibraryAdminControllerMvcTest {
             .version(Version.parse("1.0.000"))
             .draft(true)
             .build();
-    when(libraryVersionRevertService.revertToDraftVersion(
+    when(libraryVersionRevertService.correctLibraryVersion(
             eq("lib-1"), eq("1.0.001"), eq("1.0.000"), anyString(), eq("owner1"), eq(true)))
         .thenReturn(reverted);
 
@@ -149,7 +149,7 @@ public class CqlLibraryAdminControllerMvcTest {
         .andExpect(jsonPath("$.draft", equalTo(true)));
 
     verify(libraryVersionRevertService)
-        .revertToDraftVersion(
+        .correctLibraryVersion(
             eq("lib-1"), eq("1.0.001"), eq("1.0.000"), anyString(), eq("owner1"), eq(true));
   }
 
@@ -167,13 +167,13 @@ public class CqlLibraryAdminControllerMvcTest {
         .andExpect(status().isForbidden());
 
     verify(libraryVersionRevertService, never())
-        .revertToDraftVersion(
+        .correctLibraryVersion(
             anyString(), anyString(), anyString(), anyString(), any(), anyBoolean());
   }
 
   @Test
   void testCorrectLibraryVersionReturnsConflictWhenNewVersionIsNotLower() throws Exception {
-    when(libraryVersionRevertService.revertToDraftVersion(
+    when(libraryVersionRevertService.correctLibraryVersion(
             anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(
             new GeneralConflictException(

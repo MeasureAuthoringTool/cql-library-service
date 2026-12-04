@@ -2457,7 +2457,7 @@ public class CqlLibraryControllerMvcTest {
             .draft(true)
             .version(Version.parse("1.0.000"))
             .build();
-    when(libraryVersionRevertService.revertToDraftVersion(
+    when(libraryVersionRevertService.correctLibraryVersion(
             anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenReturn(reverted);
 
@@ -2475,7 +2475,7 @@ public class CqlLibraryControllerMvcTest {
         .andExpect(jsonPath("$.version").value("1.0.000"));
 
     verify(libraryVersionRevertService, times(1))
-        .revertToDraftVersion(
+        .correctLibraryVersion(
             eq("Library1_ID"),
             eq("1.0.001"),
             eq("1.0.000"),
@@ -2486,7 +2486,7 @@ public class CqlLibraryControllerMvcTest {
 
   @Test
   void testChangeLibraryVersionReturnsNotFoundWhenVersionDoesNotMatch() throws Exception {
-    when(libraryVersionRevertService.revertToDraftVersion(
+    when(libraryVersionRevertService.correctLibraryVersion(
             anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(new ResourceNotFoundException("CQL Library", "Library1_ID"));
 
@@ -2504,7 +2504,7 @@ public class CqlLibraryControllerMvcTest {
 
   @Test
   void testChangeLibraryVersionReturnsForbiddenWhenUserCannotEdit() throws Exception {
-    when(libraryVersionRevertService.revertToDraftVersion(
+    when(libraryVersionRevertService.correctLibraryVersion(
             anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(new PermissionDeniedException("CQL Library", "Library1_ID", "test.user"));
 
@@ -2522,7 +2522,7 @@ public class CqlLibraryControllerMvcTest {
 
   @Test
   void testChangeLibraryVersionReturnsBadRequestForMalformedVersion() throws Exception {
-    when(libraryVersionRevertService.revertToDraftVersion(
+    when(libraryVersionRevertService.correctLibraryVersion(
             anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(new BadRequestObjectException(LibraryVersionRevertService.VERSION_FORMAT_ERROR));
 
@@ -2540,7 +2540,7 @@ public class CqlLibraryControllerMvcTest {
 
   @Test
   void testChangeLibraryVersionReturnsConflictForPreviouslyUsedVersion() throws Exception {
-    when(libraryVersionRevertService.revertToDraftVersion(
+    when(libraryVersionRevertService.correctLibraryVersion(
             anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(
             new GeneralConflictException(LibraryVersionRevertService.VERSION_DUPLICATE_ERROR));

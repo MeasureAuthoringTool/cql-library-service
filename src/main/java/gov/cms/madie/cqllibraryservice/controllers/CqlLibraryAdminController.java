@@ -158,7 +158,7 @@ public class CqlLibraryAdminController {
         HtmlUtils.htmlEscape(inCorrectVersion),
         HtmlUtils.htmlEscape(draftVersion));
     return ResponseEntity.ok(
-        libraryVersionRevertService.revertToDraftVersion(
+        libraryVersionRevertService.correctLibraryVersion(
             id, inCorrectVersion, draftVersion, username, harpId, true));
   }
 
