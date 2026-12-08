@@ -177,7 +177,7 @@ public class CqlLibraryAdminControllerMvcTest {
             anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(
             new GeneralConflictException(
-                "New version # must be lower than the intended final version number"));
+                "New Draft Version # must be lower than existing version number"));
 
     mockMvc
         .perform(
@@ -191,7 +191,7 @@ public class CqlLibraryAdminControllerMvcTest {
         .andExpect(status().isConflict())
         .andExpect(
             jsonPath("$.message")
-                .value("New version # must be lower than the intended final version number"));
+                .value("New Draft Version # must be lower than existing version number"));
   }
 
   @Test

@@ -191,7 +191,7 @@ public class CqlLibraryAdminControllerTest {
             anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(
             new GeneralConflictException(
-                "New version # must be lower than the intended final version number"));
+                "New Draft Version # must be lower than existing version number"));
 
     GeneralConflictException exception =
         assertThrows(
@@ -200,7 +200,6 @@ public class CqlLibraryAdminControllerTest {
                 controller.correctLibraryVersion(
                     "owner.harp", principal, "lib-1", "1.0.001", "1.0.002"));
     assertEquals(
-        "New version # must be lower than the intended final version number",
-        exception.getMessage());
+        "New Draft Version # must be lower than existing version number", exception.getMessage());
   }
 }

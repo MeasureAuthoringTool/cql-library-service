@@ -436,7 +436,7 @@ class LibraryVersionRevertServiceTest {
             () ->
                 libraryVersionRevertService.correctLibraryVersion(
                     LIBRARY_ID, "1.0.001", "1.0.002", "admin.user", OWNER, true));
-    assertEquals(LibraryVersionRevertService.ADMIN_VERSION_LOWER_ERROR, exception.getMessage());
+    assertEquals(LibraryVersionRevertService.VERSION_LOWER_ERROR, exception.getMessage());
   }
 
   @Test
@@ -468,7 +468,7 @@ class LibraryVersionRevertServiceTest {
             () ->
                 libraryVersionRevertService.correctLibraryVersion(
                     LIBRARY_ID, "1.0.001", "1.0.000", "admin.user", OWNER, true));
-    assertEquals(LibraryVersionRevertService.ADMIN_VERSION_DUPLICATE_ERROR, exception.getMessage());
+    assertEquals(LibraryVersionRevertService.VERSION_DUPLICATE_ERROR, exception.getMessage());
   }
 
   @Test
