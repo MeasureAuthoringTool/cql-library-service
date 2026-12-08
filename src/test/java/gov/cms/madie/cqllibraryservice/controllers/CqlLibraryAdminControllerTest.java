@@ -13,13 +13,26 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.security.Principal;
-import java.util.List;
-import java.util.Set;
-
+import gov.cms.madie.cqllibraryservice.dto.IgPackageInstallRequest;
 import gov.cms.madie.cqllibraryservice.dto.LibraryListDTO;
 import gov.cms.madie.cqllibraryservice.dto.LibrarySearchCriteria;
 import gov.cms.madie.cqllibraryservice.dto.UserLibrariesDTO;
+import gov.cms.madie.cqllibraryservice.exceptions.GeneralConflictException;
+import gov.cms.madie.cqllibraryservice.services.AdminService;
+import gov.cms.madie.cqllibraryservice.services.CqlLibraryLockService;
+import gov.cms.madie.cqllibraryservice.services.CqlLibraryService;
+import gov.cms.madie.cqllibraryservice.services.IgPackageService;
+import gov.cms.madie.cqllibraryservice.services.LibraryVersionRevertService;
+import gov.cms.madie.cqllibraryservice.services.UserLibraryExportService;
+import gov.cms.madie.models.access.AclOperation;
+import gov.cms.madie.models.access.AclSpecification;
+import gov.cms.madie.models.access.RoleEnum;
+import gov.cms.madie.models.common.OwnershipType;
+import gov.cms.madie.models.common.Version;
+import gov.cms.madie.models.library.CqlLibrary;
+import java.security.Principal;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -31,20 +44,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
-import gov.cms.madie.cqllibraryservice.dto.IgPackageInstallRequest;
-import gov.cms.madie.cqllibraryservice.services.AdminService;
-import gov.cms.madie.cqllibraryservice.services.CqlLibraryLockService;
-import gov.cms.madie.cqllibraryservice.services.CqlLibraryService;
-import gov.cms.madie.cqllibraryservice.services.IgPackageService;
-import gov.cms.madie.cqllibraryservice.services.UserLibraryExportService;
-import gov.cms.madie.cqllibraryservice.exceptions.GeneralConflictException;
-import gov.cms.madie.models.access.AclOperation;
-import gov.cms.madie.models.access.AclSpecification;
-import gov.cms.madie.models.access.RoleEnum;
-import gov.cms.madie.models.common.OwnershipType;
-import gov.cms.madie.models.common.Version;
-import gov.cms.madie.models.library.CqlLibrary;
-
 @ExtendWith(MockitoExtension.class)
 public class CqlLibraryAdminControllerTest {
 
@@ -52,6 +51,7 @@ public class CqlLibraryAdminControllerTest {
   @Mock private CqlLibraryLockService cqlLibraryLockService;
   @Mock private CqlLibraryService cqlLibraryService;
   @Mock private AdminService adminService;
+  @Mock private LibraryVersionRevertService libraryVersionRevertService;
   @Mock private IgPackageService igPackageService;
   @Mock private UserLibraryExportService userLibraryExportService;
   @Mock Principal principal;
@@ -167,12 +167,12 @@ public class CqlLibraryAdminControllerTest {
   }
 
   @Test
-  void testCorrectLibraryVersionDelegatesToAdminService() {
+  void testCorrectLibraryVersionDelegatesToTheSharedRevertService() {
     when(principal.getName()).thenReturn("Admin.User");
     CqlLibrary reverted =
         CqlLibrary.builder().id("lib-1").version(Version.parse("1.0.000")).draft(true).build();
-    when(adminService.correctLibraryVersion(
-            "lib-1", "1.0.001", "1.0.000", "owner.harp", "admin.user"))
+    when(libraryVersionRevertService.correctLibraryVersion(
+            "lib-1", "1.0.001", "1.0.000", "admin.user", "owner.harp", true))
         .thenReturn(reverted);
 
     ResponseEntity<CqlLibrary> response =
@@ -180,18 +180,18 @@ public class CqlLibraryAdminControllerTest {
 
     assertEquals(HttpStatus.OK, response.getStatusCode());
     assertEquals(reverted, response.getBody());
-    verify(adminService, times(1))
-        .correctLibraryVersion("lib-1", "1.0.001", "1.0.000", "owner.harp", "admin.user");
+    verify(libraryVersionRevertService, times(1))
+        .correctLibraryVersion("lib-1", "1.0.001", "1.0.000", "admin.user", "owner.harp", true);
   }
 
   @Test
   void testCorrectLibraryVersionPropagatesServiceFailures() {
     when(principal.getName()).thenReturn("admin.user");
-    when(adminService.correctLibraryVersion(
-            anyString(), anyString(), anyString(), anyString(), anyString()))
+    when(libraryVersionRevertService.correctLibraryVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(
             new GeneralConflictException(
-                "New version # must be lower than the intended final version number"));
+                "New Draft Version # must be lower than existing version number"));
 
     GeneralConflictException exception =
         assertThrows(
@@ -200,7 +200,6 @@ public class CqlLibraryAdminControllerTest {
                 controller.correctLibraryVersion(
                     "owner.harp", principal, "lib-1", "1.0.001", "1.0.002"));
     assertEquals(
-        "New version # must be lower than the intended final version number",
-        exception.getMessage());
+        "New Draft Version # must be lower than existing version number", exception.getMessage());
   }
 }

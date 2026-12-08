@@ -1,13 +1,5 @@
 package gov.cms.madie.cqllibraryservice.controllers;
 
-import gov.cms.madie.cqllibraryservice.config.security.SecurityConfig;
-import gov.cms.madie.cqllibraryservice.dto.*;
-import gov.cms.madie.cqllibraryservice.exceptions.*;
-import gov.cms.madie.cqllibraryservice.locks.CqlLibraryLock;
-import gov.cms.madie.cqllibraryservice.services.*;
-import gov.cms.madie.models.common.ModelType;
-import gov.cms.madie.models.common.OwnershipType;
-
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
@@ -17,7 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -28,27 +22,28 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.cfg.DateTimeFeature;
-import tools.jackson.databind.json.JsonMapper;
+import gov.cms.madie.cqllibraryservice.config.security.SecurityConfig;
+import gov.cms.madie.cqllibraryservice.dto.*;
+import gov.cms.madie.cqllibraryservice.exceptions.*;
+import gov.cms.madie.cqllibraryservice.locks.CqlLibraryLock;
+import gov.cms.madie.cqllibraryservice.repositories.CqlLibraryRepository;
+import gov.cms.madie.cqllibraryservice.services.*;
 import gov.cms.madie.models.access.AclSpecification;
 import gov.cms.madie.models.access.RoleEnum;
 import gov.cms.madie.models.common.ActionType;
+import gov.cms.madie.models.common.ModelType;
+import gov.cms.madie.models.common.OwnershipType;
+import gov.cms.madie.models.common.Version;
+import gov.cms.madie.models.dto.CqlLibraryDto;
 import gov.cms.madie.models.dto.LibraryUsage;
 import gov.cms.madie.models.library.CqlLibrary;
 import gov.cms.madie.models.library.CqlLibraryDraft;
-import gov.cms.madie.models.common.Version;
-import gov.cms.madie.models.dto.CqlLibraryDto;
-import gov.cms.madie.cqllibraryservice.repositories.CqlLibraryRepository;
-
+import gov.cms.madie.models.library.LibrarySet;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-
-import gov.cms.madie.models.library.LibrarySet;
-
 import org.bson.types.ObjectId;
 import org.hamcrest.CustomMatcher;
 import org.junit.jupiter.api.Test;
@@ -64,13 +59,16 @@ import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.data.domain.Page;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 @ActiveProfiles("test")
 @WebMvcTest({CqlLibraryController.class})
@@ -94,6 +92,7 @@ public class CqlLibraryControllerMvcTest {
   @MockitoBean private UserServiceClient userServiceClient;
   @MockitoBean private CqlLibraryLockService cqlLibraryLockService;
   @MockitoBean private NamespaceService namespaceService;
+  @MockitoBean private LibraryVersionRevertService libraryVersionRevertService;
 
   @Captor private ArgumentCaptor<CqlLibrary> cqlLibraryArgumentCaptor;
 
@@ -768,7 +767,8 @@ public class CqlLibraryControllerMvcTest {
         .andExpect(
             jsonPath("$.message")
                 .value(
-                    "CQL Library ID is required for Update (PUT) operation on a CQL Library. (PUT [base]/[resource]/[id])"));
+                    "CQL Library ID is required for Update (PUT) operation on a CQL Library. (PUT"
+                        + " [base]/[resource]/[id])"));
     verifyNoInteractions(cqlLibraryRepository);
   }
 
@@ -793,7 +793,8 @@ public class CqlLibraryControllerMvcTest {
         .andExpect(
             jsonPath("$.message")
                 .value(
-                    "CQL Library ID is required for Update (PUT) operation on a CQL Library. (PUT [base]/[resource]/[id])"));
+                    "CQL Library ID is required for Update (PUT) operation on a CQL Library. (PUT"
+                        + " [base]/[resource]/[id])"));
     verifyNoInteractions(cqlLibraryRepository);
   }
 
@@ -818,7 +819,8 @@ public class CqlLibraryControllerMvcTest {
         .andExpect(
             jsonPath("$.message")
                 .value(
-                    "CQL Library ID is required for Update (PUT) operation on a CQL Library. (PUT [base]/[resource]/[id])"));
+                    "CQL Library ID is required for Update (PUT) operation on a CQL Library. (PUT"
+                        + " [base]/[resource]/[id])"));
     verifyNoInteractions(cqlLibraryRepository);
   }
 
@@ -1538,7 +1540,8 @@ public class CqlLibraryControllerMvcTest {
         .andExpect(
             jsonPath("$.message")
                 .value(
-                    "CQL-ELM translator found errors in the CQL for library TestLibrary! Version not created."));
+                    "CQL-ELM translator found errors in the CQL for library TestLibrary! Version"
+                        + " not created."));
     verify(versionService, times(1))
         .createVersion(eq("Library1_ID"), eq(false), eq(TEST_USER_ID), eq("test-okta"));
   }
@@ -1688,7 +1691,8 @@ public class CqlLibraryControllerMvcTest {
         .andExpect(
             jsonPath("$.message")
                 .value(
-                    "Multiple versioned libraries were found. Please provide additional filters to narrow down the results to a single library."));
+                    "Multiple versioned libraries were found. Please provide additional filters to"
+                        + " narrow down the results to a single library."));
 
     verify(cqlLibraryService, times(1))
         .getVersionedCqlLibrary(
@@ -1756,7 +1760,8 @@ public class CqlLibraryControllerMvcTest {
 
     mockMvc
         .perform(
-            get("/cql-libraries/versioned?name=TestFHIRHelpers&version=1.0.000&model=QI-Core v4.1.1")
+            get("/cql-libraries/versioned?name=TestFHIRHelpers&version=1.0.000&model=QI-Core"
+                    + " v4.1.1")
                 .with(user(TEST_USER_ID))
                 .with(csrf())
                 .header("Authorization", "test-okta")
@@ -1790,7 +1795,8 @@ public class CqlLibraryControllerMvcTest {
 
     mockMvc
         .perform(
-            get("/cql-libraries/versioned?name=TestFHIRHelpers&version=1.0.000&model=QI-Core v4.1.1")
+            get("/cql-libraries/versioned?name=TestFHIRHelpers&version=1.0.000&model=QI-Core"
+                    + " v4.1.1")
                 .with(user(TEST_USER_ID))
                 .with(csrf())
                 .header("Authorization", "test-okta")
@@ -1799,7 +1805,8 @@ public class CqlLibraryControllerMvcTest {
         .andExpect(
             jsonPath("$.message")
                 .value(
-                    "Multiple versioned libraries were found. Please provide additional filters to narrow down the results to a single library."));
+                    "Multiple versioned libraries were found. Please provide additional filters to"
+                        + " narrow down the results to a single library."));
 
     verify(cqlLibraryService, times(1))
         .getVersionedCqlLibrary(
@@ -2089,7 +2096,10 @@ public class CqlLibraryControllerMvcTest {
         .andExpect(
             content()
                 .string(
-                    "{\"libraryId1\":[{\"userId\":\"userId1\",\"displayName\":\"John Doe (userId1)\",\"performedAt\":\"2025-03-17T10:00:00Z\"}],\"libraryId2\":[{\"userId\":\"userId1\",\"displayName\":\"John Doe (userId1)\",\"performedAt\":\"2025-03-17T10:00:00Z\"},{\"userId\":\"userId2\",\"displayName\":\"Jane Doe (userId2)\",\"performedAt\":\"2025-03-17T10:00:00Z\"}]}"));
+                    "{\"libraryId1\":[{\"userId\":\"userId1\",\"displayName\":\"John Doe"
+                        + " (userId1)\",\"performedAt\":\"2025-03-17T10:00:00Z\"}],\"libraryId2\":[{\"userId\":\"userId1\",\"displayName\":\"John"
+                        + " Doe (userId1)\",\"performedAt\":\"2025-03-17T10:00:00Z\"},{\"userId\":\"userId2\",\"displayName\":\"Jane"
+                        + " Doe (userId2)\",\"performedAt\":\"2025-03-17T10:00:00Z\"}]}"));
 
     verify(cqlLibraryService, times(1)).getSharedLibraries(eq(libraryIds), anyString());
   }
@@ -2436,5 +2446,116 @@ public class CqlLibraryControllerMvcTest {
     verify(cqlLibraryService, times(1)).findCqlLibraryById(eq(oldLibraryId), anyString());
     verify(cqlLibraryService, times(1)).findCqlLibraryById(eq(newLibraryId), anyString());
     verify(cqlDifferentiatorService, times(1)).compareLibraries(anyMap(), anyMap(), eq(true));
+  }
+
+  @Test
+  void testChangeLibraryVersionRevertsToDraftVersion() throws Exception {
+    CqlLibrary reverted =
+        CqlLibrary.builder()
+            .id("Library1_ID")
+            .cqlLibraryName("Library1")
+            .draft(true)
+            .version(Version.parse("1.0.000"))
+            .build();
+    when(libraryVersionRevertService.correctLibraryVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
+        .thenReturn(reverted);
+
+    mockMvc
+        .perform(
+            put("/cql-libraries/Library1_ID/correct-version")
+                .with(user(TEST_USER_ID))
+                .with(csrf())
+                .param("inCorrectVersion", "1.0.001")
+                .param("draftVersion", "1.0.000")
+                .contentType(MediaType.APPLICATION_JSON_VALUE))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE))
+        .andExpect(jsonPath("$.draft").value(true))
+        .andExpect(jsonPath("$.version").value("1.0.000"));
+
+    verify(libraryVersionRevertService, times(1))
+        .correctLibraryVersion(
+            eq("Library1_ID"),
+            eq("1.0.001"),
+            eq("1.0.000"),
+            eq(TEST_USER_ID.toLowerCase()),
+            isNull(),
+            eq(false));
+  }
+
+  @Test
+  void testChangeLibraryVersionReturnsNotFoundWhenVersionDoesNotMatch() throws Exception {
+    when(libraryVersionRevertService.correctLibraryVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
+        .thenThrow(new ResourceNotFoundException("CQL Library", "Library1_ID"));
+
+    mockMvc
+        .perform(
+            put("/cql-libraries/Library1_ID/correct-version")
+                .with(user(TEST_USER_ID))
+                .with(csrf())
+                .param("inCorrectVersion", "9.9.999")
+                .param("draftVersion", "1.0.000")
+                .contentType(MediaType.APPLICATION_JSON_VALUE))
+        .andExpect(status().isNotFound())
+        .andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE));
+  }
+
+  @Test
+  void testChangeLibraryVersionReturnsForbiddenWhenUserCannotEdit() throws Exception {
+    when(libraryVersionRevertService.correctLibraryVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
+        .thenThrow(new PermissionDeniedException("CQL Library", "Library1_ID", "test.user"));
+
+    mockMvc
+        .perform(
+            put("/cql-libraries/Library1_ID/correct-version")
+                .with(user(TEST_USER_ID))
+                .with(csrf())
+                .param("inCorrectVersion", "1.0.001")
+                .param("draftVersion", "1.0.000")
+                .contentType(MediaType.APPLICATION_JSON_VALUE))
+        .andExpect(status().isForbidden())
+        .andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE));
+  }
+
+  @Test
+  void testChangeLibraryVersionReturnsBadRequestForMalformedVersion() throws Exception {
+    when(libraryVersionRevertService.correctLibraryVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
+        .thenThrow(new BadRequestObjectException(LibraryVersionRevertService.VERSION_FORMAT_ERROR));
+
+    mockMvc
+        .perform(
+            put("/cql-libraries/Library1_ID/correct-version")
+                .with(user(TEST_USER_ID))
+                .with(csrf())
+                .param("inCorrectVersion", "1.0.001")
+                .param("draftVersion", "1.0.0")
+                .contentType(MediaType.APPLICATION_JSON_VALUE))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE));
+  }
+
+  @Test
+  void testChangeLibraryVersionReturnsConflictForPreviouslyUsedVersion() throws Exception {
+    when(libraryVersionRevertService.correctLibraryVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
+        .thenThrow(
+            new GeneralConflictException(LibraryVersionRevertService.VERSION_DUPLICATE_ERROR));
+
+    mockMvc
+        .perform(
+            put("/cql-libraries/Library1_ID/correct-version")
+                .with(user(TEST_USER_ID))
+                .with(csrf())
+                .param("inCorrectVersion", "1.0.001")
+                .param("draftVersion", "1.0.000")
+                .contentType(MediaType.APPLICATION_JSON_VALUE))
+        .andExpect(status().isConflict())
+        .andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE))
+        .andExpect(
+            jsonPath("$.message").value(LibraryVersionRevertService.VERSION_DUPLICATE_ERROR));
   }
 }

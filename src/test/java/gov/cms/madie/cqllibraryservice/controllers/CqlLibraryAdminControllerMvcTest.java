@@ -1,15 +1,15 @@
 package gov.cms.madie.cqllibraryservice.controllers;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -18,17 +18,29 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import gov.cms.madie.cqllibraryservice.config.security.SecurityConfig;
+import gov.cms.madie.cqllibraryservice.dto.LibraryListDTO;
+import gov.cms.madie.cqllibraryservice.exceptions.GeneralConflictException;
+import gov.cms.madie.cqllibraryservice.repositories.CqlLibraryRepository;
+import gov.cms.madie.cqllibraryservice.repositories.PackageTrackingRepository;
+import gov.cms.madie.cqllibraryservice.services.*;
+import gov.cms.madie.models.access.AclSpecification;
+import gov.cms.madie.models.access.RoleEnum;
+import gov.cms.madie.models.common.ActionType;
+import gov.cms.madie.models.common.OwnershipType;
+import gov.cms.madie.models.common.Version;
+import gov.cms.madie.models.library.CqlLibrary;
+import gov.cms.madie.models.library.LibrarySet;
 import java.util.List;
 import java.util.Set;
-
-import gov.cms.madie.cqllibraryservice.services.*;
-import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -38,21 +50,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
-
-import gov.cms.madie.cqllibraryservice.config.security.SecurityConfig;
-import gov.cms.madie.cqllibraryservice.dto.LibraryListDTO;
-import gov.cms.madie.cqllibraryservice.exceptions.GeneralConflictException;
-import gov.cms.madie.cqllibraryservice.repositories.CqlLibraryRepository;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
-import gov.cms.madie.cqllibraryservice.repositories.PackageTrackingRepository;
-import gov.cms.madie.models.access.AclSpecification;
-import gov.cms.madie.models.access.RoleEnum;
-import gov.cms.madie.models.common.ActionType;
-import gov.cms.madie.models.common.OwnershipType;
-import gov.cms.madie.models.common.Version;
-import gov.cms.madie.models.library.CqlLibrary;
-import gov.cms.madie.models.library.LibrarySet;
+import tools.jackson.databind.ObjectMapper;
 
 @ActiveProfiles("test")
 @WebMvcTest({CqlLibraryAdminController.class})
@@ -68,6 +66,7 @@ public class CqlLibraryAdminControllerMvcTest {
   @MockitoBean CqlLibraryLockService cqlLibraryLockService;
   @MockitoBean private UserServiceClient userServiceClient;
   @MockitoBean AdminService adminService;
+  @MockitoBean LibraryVersionRevertService libraryVersionRevertService;
   @MockitoBean IgPackageService igPackageService;
   @MockitoBean UserLibraryExportService userLibraryExportService;
   @MockitoBean ExternalLibraryImportService externalLibraryImportService;
@@ -131,8 +130,8 @@ public class CqlLibraryAdminControllerMvcTest {
             .version(Version.parse("1.0.000"))
             .draft(true)
             .build();
-    when(adminService.correctLibraryVersion(
-            eq("lib-1"), eq("1.0.001"), eq("1.0.000"), eq("owner1"), anyString()))
+    when(libraryVersionRevertService.correctLibraryVersion(
+            eq("lib-1"), eq("1.0.001"), eq("1.0.000"), anyString(), eq("owner1"), eq(true)))
         .thenReturn(reverted);
 
     mockMvc
@@ -149,9 +148,9 @@ public class CqlLibraryAdminControllerMvcTest {
         .andExpect(jsonPath("$.version", equalTo("1.0.000")))
         .andExpect(jsonPath("$.draft", equalTo(true)));
 
-    verify(adminService)
+    verify(libraryVersionRevertService)
         .correctLibraryVersion(
-            eq("lib-1"), eq("1.0.001"), eq("1.0.000"), eq("owner1"), anyString());
+            eq("lib-1"), eq("1.0.001"), eq("1.0.000"), anyString(), eq("owner1"), eq(true));
   }
 
   @Test
@@ -167,17 +166,18 @@ public class CqlLibraryAdminControllerMvcTest {
                 .param("draftVersion", "1.0.000"))
         .andExpect(status().isForbidden());
 
-    verify(adminService, never())
-        .correctLibraryVersion(anyString(), anyString(), anyString(), anyString(), anyString());
+    verify(libraryVersionRevertService, never())
+        .correctLibraryVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean());
   }
 
   @Test
   void testCorrectLibraryVersionReturnsConflictWhenNewVersionIsNotLower() throws Exception {
-    when(adminService.correctLibraryVersion(
-            anyString(), anyString(), anyString(), anyString(), anyString()))
+    when(libraryVersionRevertService.correctLibraryVersion(
+            anyString(), anyString(), anyString(), anyString(), any(), anyBoolean()))
         .thenThrow(
             new GeneralConflictException(
-                "New version # must be lower than the intended final version number"));
+                "New Draft Version # must be lower than existing version number"));
 
     mockMvc
         .perform(
@@ -191,7 +191,7 @@ public class CqlLibraryAdminControllerMvcTest {
         .andExpect(status().isConflict())
         .andExpect(
             jsonPath("$.message")
-                .value("New version # must be lower than the intended final version number"));
+                .value("New Draft Version # must be lower than existing version number"));
   }
 
   @Test
@@ -241,7 +241,9 @@ public class CqlLibraryAdminControllerMvcTest {
             .andExpect(
                 jsonPath("$.message")
                     .value(
-                        "Response could not be completed because the HARP id of owner2 passed in does not match the owner of the library with the library id of 12345. The owner of the library is owner1"))
+                        "Response could not be completed because the HARP id of owner2 passed in"
+                            + " does not match the owner of the library with the library id of"
+                            + " 12345. The owner of the library is owner1"))
             .andReturn();
 
     assertEquals(HttpStatus.CONFLICT.value(), result.getResponse().getStatus());
@@ -486,7 +488,9 @@ public class CqlLibraryAdminControllerMvcTest {
             .andExpect(
                 jsonPath("$.message")
                     .value(
-                        "Response could not be completed because the HARP id of owner2 passed in does not match the owner of the library with the library id of libId123. The owner of the library is owner1"))
+                        "Response could not be completed because the HARP id of owner2 passed in"
+                            + " does not match the owner of the library with the library id of"
+                            + " libId123. The owner of the library is owner1"))
             .andReturn();
     assertEquals(HttpStatus.CONFLICT.value(), result.getResponse().getStatus());
   }
