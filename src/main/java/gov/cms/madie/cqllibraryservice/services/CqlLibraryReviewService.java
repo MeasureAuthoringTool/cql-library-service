@@ -23,6 +23,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.bson.types.ObjectId;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 @Slf4j
@@ -47,6 +51,83 @@ public class CqlLibraryReviewService {
   private final CqlLibraryService cqlLibraryService;
   private final CqlLibraryAccessControlService cqlLibraryAccessControlService;
   private final UserNameService userNameService;
+  private final MongoTemplate mongoTemplate;
+
+  private static final String REVIEW_NOTE_RECEIPTS = "reviewNoteReadReceipts";
+
+  public boolean isReviewNoteRead(String libraryId, Instant markedForReviewAt, String username) {
+    return mongoTemplate.exists(
+        reviewNoteReceiptQuery(libraryId, markedForReviewAt, username), REVIEW_NOTE_RECEIPTS);
+  }
+
+  public void markReviewNoteRead(String libraryId, Instant markedForReviewAt, String username) {
+    mongoTemplate.upsert(
+        reviewNoteReceiptQuery(libraryId, markedForReviewAt, username),
+        new Update().setOnInsert("readAt", Instant.now()),
+        REVIEW_NOTE_RECEIPTS);
+    log.info("User [{}] read the Ready for Review note for CQL Library [{}]", username, libraryId);
+  }
+
+  private Query reviewNoteReceiptQuery(
+      String libraryId, Instant markedForReviewAt, String username) {
+    CqlLibraryReview review =
+        cqlLibraryReviewRepository
+            .findByLibraryId(libraryId)
+            .orElseThrow(() -> new ResourceNotFoundException("CQL Library Review", libraryId));
+    if (review.getMarkedForReviewAt() == null
+        || review.getMarkedForReviewAt().toEpochMilli() != markedForReviewAt.toEpochMilli()) {
+      throw new ResourceNotFoundException("Ready for Review note", libraryId);
+    }
+    return Query.query(
+        Criteria.where("_id")
+            .is(
+                "library:"
+                    + review.getId()
+                    + ":"
+                    + markedForReviewAt.toEpochMilli()
+                    + ":"
+                    + username));
+  }
+
+  public void markCommentsRead(String libraryId, List<String> commentIds, String username) {
+    if (!cqlLibraryReviewRepository.existsByLibraryId(libraryId)) {
+      throw new ResourceNotFoundException("CQL Library Review", libraryId);
+    }
+    Comment.ReadStatus receipt =
+        Comment.ReadStatus.builder().harpId(username).readAt(Instant.now()).build();
+    Query query = Query.query(Criteria.where("libraryId").is(libraryId));
+    List<Object> storedIds =
+        commentIds.stream()
+            .<Object>map(id -> ObjectId.isValid(id) ? new ObjectId(id) : id)
+            .toList();
+    // Array filters use stored field names; embedded Comment.id is persisted as _id.
+    mongoTemplate.updateFirst(
+        query,
+        new Update()
+            .addToSet("comments.$[entry].readBy", receipt)
+            .filterArray(
+                Criteria.where("entry._id")
+                    .in(storedIds)
+                    .and("entry.content")
+                    .ne(null)
+                    .and("entry.readBy.harpId")
+                    .ne(username)),
+        CqlLibraryReview.class);
+    mongoTemplate.updateFirst(
+        query,
+        new Update()
+            .addToSet("comments.$[thread].replies.$[entry].readBy", receipt)
+            .filterArray(Criteria.where("thread.replies").type(4))
+            .filterArray(
+                Criteria.where("entry._id")
+                    .in(storedIds)
+                    .and("entry.content")
+                    .ne(null)
+                    .and("entry.readBy.harpId")
+                    .ne(username)),
+        CqlLibraryReview.class);
+    log.info("User [{}] read comments [{}] for CQL Library [{}]", username, commentIds, libraryId);
+  }
 
   /**
    * Creates a new review document for the given library. Enforces the one-review-per-library
@@ -277,6 +358,7 @@ public class CqlLibraryReviewService {
       mergedEntries.add(
           versionToKeep.toBuilder()
               .harpId(storedEntry.getHarpId())
+              .readBy(storedEntry.getReadBy())
               .replies(
                   mergeUserChangesIntoStoredComments(
                       storedEntry.getReplies(), incomingEntry.getReplies(), username))
