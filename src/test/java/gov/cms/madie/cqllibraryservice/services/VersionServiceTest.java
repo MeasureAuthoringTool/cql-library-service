@@ -312,8 +312,12 @@ class VersionServiceTest {
                             Arguments.of(
                                 source,
                                 target,
-                                !blockedTransitions.contains(
-                                    source.name() + "->" + target.name()))));
+                                !blockedTransitions.contains(source.name() + "->" + target.name())
+                                    && ((source == ModelType.QDM_5_6)
+                                        == (target == ModelType.QDM_5_6))
+                                    && (source != ModelType.QI_CORE
+                                        || target == ModelType.QI_CORE_6_0_0
+                                        || target == ModelType.US_QUALITY_CORE_0_5_0))));
   }
 
   @ParameterizedTest(name = "{0} -> {1}: allowed={2}")
@@ -456,13 +460,11 @@ class VersionServiceTest {
   }
 
   @Test
-  void testCreateDraftSuccessWhenModelIsDifferent() {
+  void testCreateDraftDoesNotAllowQiCoreToQdm() {
     CqlLibrary existingCqlLibrary1 = existingCqlLibrary.toBuilder().draft(false).build();
-    CqlLibrary clonedCqlLibrary = existingCqlLibrary1.toBuilder().build();
 
     when(cqlLibraryService.findCqlLibraryById(anyString(), anyString()))
         .thenReturn(existingCqlLibrary1);
-    when(cqlLibraryRepository.save(any(CqlLibrary.class))).thenReturn(clonedCqlLibrary);
     doNothing().when(cqlLibraryService).checkDuplicateCqlLibraryName(anyString());
     when(cqlLibraryRepository.existsByLibrarySetIdAndDraft(anyString(), anyBoolean()))
         .thenReturn(false);
@@ -472,16 +474,47 @@ class VersionServiceTest {
     when(cqlLibraryService.getLibrariesByLibrarySetId(anyString(), anyBoolean(), any()))
         .thenReturn((List.of(libraryDto)));
 
-    versionService.createDraft(
-        "testCqlLibraryId", "testNewCqlLibraryName", ModelType.QDM_5_6.getValue(), "testUser");
-    verify(cqlLibraryRepository, times(1)).save(cqlLibraryArgumentCaptor.capture());
-    CqlLibrary savedValue = cqlLibraryArgumentCaptor.getValue();
+    assertThrows(
+        ResourceNotDraftableException.class,
+        () ->
+            versionService.createDraft(
+                "testCqlLibraryId",
+                "testNewCqlLibraryName",
+                ModelType.QDM_5_6.getValue(),
+                "testUser"));
+    verify(cqlLibraryRepository, never()).save(any(CqlLibrary.class));
+  }
 
-    assertThat(savedValue.getCqlLibraryName(), is(equalTo("testNewCqlLibraryName")));
-    assertTrue(savedValue.isDraft());
-    // version and groupId should not change
-    assertThat(savedValue.getVersion(), is(equalTo(existingCqlLibrary.getVersion())));
-    assertThat(savedValue.getLibrarySetId(), is(equalTo(existingCqlLibrary.getLibrarySetId())));
+  @Test
+  void testCreateDraftDoesNotAllowUsQualityCoreToQdm() {
+    CqlLibrary existingCqlLibrary1 =
+        existingCqlLibrary.toBuilder()
+            .model(ModelType.US_QUALITY_CORE_0_5_0.getValue())
+            .draft(false)
+            .build();
+
+    when(cqlLibraryService.findCqlLibraryById(anyString(), anyString()))
+        .thenReturn(existingCqlLibrary1);
+    when(cqlLibraryRepository.existsByLibrarySetIdAndDraft(anyString(), anyBoolean()))
+        .thenReturn(false);
+
+    assertThrows(
+        ResourceNotDraftableException.class,
+        () ->
+            versionService.createDraft(
+                "testCqlLibraryId",
+                "testNewCqlLibraryName",
+                ModelType.QDM_5_6.getValue(),
+                "testUser"));
+    verify(cqlLibraryRepository, never()).save(any(CqlLibrary.class));
+  }
+
+  @Test
+  void testQdmLibraryCanBeDraftedToQdm() {
+    CqlLibrary qdmLibrary =
+        existingCqlLibrary.toBuilder().model(ModelType.QDM_5_6.getValue()).build();
+
+    assertTrue(versionService.isValidDraftableVersion(qdmLibrary, ModelType.QDM_5_6.getValue()));
   }
 
   @Test

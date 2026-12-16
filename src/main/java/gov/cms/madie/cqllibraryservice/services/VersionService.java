@@ -264,15 +264,28 @@ public class VersionService {
   }
 
   /**
-   * Validates draft transitions between QI-Core 4.1.1, QI-Core 6.0.0, and US Quality Core 0.5.0.
+   * Determines whether a library can be drafted to the requested model. QDM libraries can only be
+   * drafted to QDM, and FHIR-based libraries cannot be drafted to QDM. QI-Core 4.1.1 libraries can
+   * only be drafted to QI-Core 6.0.0 or US Quality Core 0.5.0. US Quality Core cannot be drafted to
+   * QI-Core, and QI-Core 6.0.0 cannot be drafted to QI-Core 4.1.1.
+   *
+   * @param cqlLibrary the source library
+   * @param model the target model
+   * @return whether the draft transition is allowed
    */
   boolean isValidDraftableVersion(CqlLibrary cqlLibrary, String model) {
     ModelType source = ModelType.valueOfName(cqlLibrary.getModel());
     ModelType target = ModelType.valueOfName(model);
+    if ((source == ModelType.QDM_5_6) != (target == ModelType.QDM_5_6)) {
+      return false;
+    }
+    if (source == ModelType.QI_CORE) {
+      return target == ModelType.QI_CORE_6_0_0 || target == ModelType.US_QUALITY_CORE_0_5_0;
+    }
     if (source == ModelType.US_QUALITY_CORE_0_5_0) {
       return target != ModelType.QI_CORE && target != ModelType.QI_CORE_6_0_0;
     }
-    if (source == ModelType.QI_CORE || source == ModelType.QI_CORE_6_0_0) {
+    if (source == ModelType.QI_CORE_6_0_0) {
       return target != ModelType.QI_CORE;
     }
     return true;
