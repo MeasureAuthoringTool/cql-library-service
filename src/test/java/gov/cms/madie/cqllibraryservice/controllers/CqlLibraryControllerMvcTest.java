@@ -710,40 +710,71 @@ public class CqlLibraryControllerMvcTest {
 
   @Test
   public void testGetCqlLibraryReturns404() throws Exception {
+    // given
     doThrow(new ResourceNotFoundException("CQL Library", "Library1_ID"))
         .when(cqlLibraryService)
-        .findCqlLibraryById(anyString(), anyString());
-    mockMvc
-        .perform(get("/cql-libraries/Libary1_ID").with(user(TEST_USER_ID)).with(csrf()))
-        .andExpect(status().isNotFound());
-    verify(cqlLibraryService, times(1)).findCqlLibraryById(anyString(), anyString());
+        .findCqlLibraryDetailsById("Library1_ID", TEST_USER_ID);
+
+    // when
+    var response = mockMvc.perform(get("/cql-libraries/Library1_ID").with(user(TEST_USER_ID)));
+
+    // then
+    response.andExpect(status().isNotFound());
   }
 
   @Test
   public void testGetCqlLibraryReturnsCqlLibrary() throws Exception {
+    // given
     final Instant createdTime = Instant.now().minus(100, ChronoUnit.MINUTES);
     final CqlLibrary existingLibrary =
         CqlLibrary.builder()
             .id("Library1_ID")
             .cqlLibraryName("Library1")
             .model(ModelType.QI_CORE.getValue())
+            .version(new Version(2, 0, 0))
             .createdAt(createdTime)
             .createdBy("User1")
             .lastModifiedAt(createdTime)
             .lastModifiedBy("User1")
             .build();
-    when(cqlLibraryService.findCqlLibraryById(anyString(), anyString()))
-        .thenReturn(existingLibrary);
-    mockMvc
-        .perform(get("/cql-libraries/Libary1_ID").with(user(TEST_USER_ID)).with(csrf()))
+    when(cqlLibraryService.findCqlLibraryDetailsById("Library1_ID", TEST_USER_ID))
+        .thenReturn(CqlLibraryDetailsDTO.fromMadieLibrary(existingLibrary));
+
+    // when
+    var response = mockMvc.perform(get("/cql-libraries/Library1_ID").with(user(TEST_USER_ID)));
+
+    // then
+    response
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.cqlLibraryName").value(existingLibrary.getCqlLibraryName()))
-        .andExpect(jsonPath("$.id").value(existingLibrary.getId()))
-        .andExpect(jsonPath("$.createdBy").value("User1"))
-        .andExpect(jsonPath("$.lastModifiedBy").value("User1"))
-        .andExpect(jsonPath("$.createdAt").value(is(equalTo(createdTime.toString()))))
-        .andExpect(jsonPath("$.lastModifiedAt").value(is(equalTo(createdTime.toString()))));
-    verify(cqlLibraryService, times(1)).findCqlLibraryById(anyString(), anyString());
+        .andExpect(
+            content()
+                .json(
+                    toJsonString(existingLibrary),
+                    org.springframework.test.json.JsonCompareMode.STRICT))
+        .andExpect(jsonPath("$.version").value("2.0.000"));
+  }
+
+  @Test
+  void getCqlLibraryReturnsExternalPrereleaseVersion() throws Exception {
+    // given
+    String id = "external-lib-1";
+    String canonical = "http://hl7.org/fhir/us/example";
+    CqlLibrary library =
+        CqlLibrary.builder().id(id).cql("library FHIRHelpers version '2.0.0-ballot'").build();
+    when(cqlLibraryService.findCqlLibraryDetailsById(id, TEST_USER_ID))
+        .thenReturn(new CqlLibraryDetailsDTO(library, "2.0.0-ballot", canonical));
+
+    // when
+    var response = mockMvc.perform(get("/cql-libraries/{id}", id).with(user(TEST_USER_ID)));
+
+    // then
+    response
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(id))
+        .andExpect(jsonPath("$.cql").value(library.getCql()))
+        .andExpect(jsonPath("$.version").value("2.0.0-ballot"))
+        .andExpect(jsonPath("$.namespaceCanonical").value(canonical))
+        .andExpect(jsonPath("$.library").doesNotHaveJsonPath());
   }
 
   @Test
