@@ -73,10 +73,10 @@ public class CqlLibraryController {
   }
 
   @GetMapping("/{id}")
-  public ResponseEntity<CqlLibrary> getCqlLibrary(
+  public ResponseEntity<CqlLibraryDetailsDTO> getCqlLibrary(
       @PathVariable("id") String id, Principal principal) {
     final String username = principal.getName().toLowerCase();
-    return ResponseEntity.ok(cqlLibraryService.findCqlLibraryById(id, username));
+    return ResponseEntity.ok(cqlLibraryService.findCqlLibraryDetailsById(id, username));
   }
 
   @GetMapping("/versioned")

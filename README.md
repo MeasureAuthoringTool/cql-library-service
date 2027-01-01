@@ -2,6 +2,12 @@
 
 This is a Spring Boot micro-service which is responsible for operations associated with the MADiE Measure Micro Frontend.
 
+`GET /cql-libraries/{id}` returns `version` as a string. Imported libraries preserve their
+original version (for example, `2.0.0-ballot`); MADiE-authored libraries retain their
+zero-padded revision format (for example, `2.0.000`).
+Imported library details also include `namespaceCanonical` when the source package has a
+canonical URL. MADiE-authored library details omit this field.
+
 ## Draft model compatibility
 
 `POST /cql-libraries/draft/{id}` validates the requested model against the versioned library's model:

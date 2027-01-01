@@ -13,6 +13,7 @@ import static org.mockito.Mockito.*;
 
 import gov.cms.madie.cqllibraryservice.dto.CqlDiffResultDTO;
 import gov.cms.madie.cqllibraryservice.dto.CqlFileComparisonDTO;
+import gov.cms.madie.cqllibraryservice.dto.CqlLibraryDetailsDTO;
 import gov.cms.madie.cqllibraryservice.dto.LibraryListDTO;
 import gov.cms.madie.cqllibraryservice.dto.LibrarySearchCriteria;
 import gov.cms.madie.cqllibraryservice.exceptions.InvalidIdException;
@@ -381,18 +382,27 @@ class CqlLibraryControllerTest {
 
   @Test
   public void testGetCqlLibraryThrowsExceptionForNotFound() {
+    // given
     Principal principal = mock(Principal.class);
     when(principal.getName()).thenReturn("test.user");
     doThrow(new ResourceNotFoundException("CQL Library", "Library1"))
         .when(cqlLibraryService)
-        .findCqlLibraryById(anyString(), anyString());
-    assertThrows(
-        ResourceNotFoundException.class,
-        () -> cqlLibraryController.getCqlLibrary("Library1", principal));
+        .findCqlLibraryDetailsById("Library1", "test.user");
+
+    // when
+    var exception =
+        assertThrows(
+            ResourceNotFoundException.class,
+            () -> cqlLibraryController.getCqlLibrary("Library1", principal));
+
+    // then
+    assertEquals("Could not find resource CQL Library with id: Library1", exception.getMessage());
+    verify(cqlLibraryService).findCqlLibraryDetailsById("Library1", "test.user");
   }
 
   @Test
   public void testGetCqlLibraryReturnsLibrary() {
+    // given
     Principal principal = mock(Principal.class);
     when(principal.getName()).thenReturn("test.user");
     CqlLibrary library =
@@ -402,11 +412,17 @@ class CqlLibraryControllerTest {
             .cql("library testCql version '1.0.000'")
             .model(ModelType.QI_CORE.getValue())
             .build();
-    when(cqlLibraryService.findCqlLibraryById(anyString(), anyString())).thenReturn(library);
-    ResponseEntity<CqlLibrary> output =
+    var details = CqlLibraryDetailsDTO.fromMadieLibrary(library);
+    when(cqlLibraryService.findCqlLibraryDetailsById("Library1_ID", "test.user"))
+        .thenReturn(details);
+
+    // when
+    ResponseEntity<CqlLibraryDetailsDTO> output =
         cqlLibraryController.getCqlLibrary("Library1_ID", principal);
+
+    // then
     assertNotNull(output);
-    assertEquals(library, output.getBody());
+    assertEquals(details, output.getBody());
   }
 
   @Test

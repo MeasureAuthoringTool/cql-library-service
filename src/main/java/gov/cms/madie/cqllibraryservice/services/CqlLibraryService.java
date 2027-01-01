@@ -24,7 +24,6 @@ import gov.cms.madie.models.measure.ElmJson;
 import gov.cms.mat.cql.CqlTextParser;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
@@ -358,12 +357,11 @@ public class CqlLibraryService {
         .build();
   }
 
-  private CqlLibrary mapLibraryDto(CqlLibraryDto dto) {
+  private CqlLibrary mapLibraryDtoWithoutVersion(CqlLibraryDto dto) {
     return CqlLibrary.builder()
         .id(dto.getId())
         .cqlLibraryName(dto.getCqlLibraryName())
         .model(dto.getModel())
-        .version(Version.parse(dto.getVersion()))
         .cql(dto.getCql())
         .elmJson(dto.getElmJson())
         .elmXml(dto.getElmXml())
@@ -378,36 +376,59 @@ public class CqlLibraryService {
   }
 
   public CqlLibrary findCqlLibraryById(String id, String username) {
-    Optional<CqlLibrary> optionalLibrary = cqlLibraryRepository.findById(id);
-    if (optionalLibrary.isEmpty()) {
-      AtomicReference<CqlLibrary> externalLibrary = new AtomicReference<>();
-      externalLibraryRepository
-          .findById(id)
-          .ifPresent(
-              external -> {
-                externalLibrary.set(mapLibraryDto(mapExternalLibrary(external)));
-              });
+    CqlLibrary library =
+        cqlLibraryRepository
+            .findById(id)
+            .orElseGet(
+                () -> {
+                  ExternalLibrary external = findExternalLibraryById(id);
+                  CqlLibrary mappedLibrary =
+                      mapLibraryDtoWithoutVersion(mapExternalLibrary(external));
+                  mappedLibrary.setVersion(Version.parse(external.getVersion()));
+                  return mappedLibrary;
+                });
+    return populateLibraryDetails(library, id, username);
+  }
 
-      optionalLibrary = Optional.ofNullable(externalLibrary.get());
-    }
-    if (optionalLibrary.isPresent()) {
-      CqlLibrary cqlLibrary = optionalLibrary.get();
-      LibrarySet librarySet = librarySetService.findByLibrarySetId(cqlLibrary.getLibrarySetId());
-      cqlLibrary.setLibrarySet(librarySet);
+  public CqlLibraryDetailsDTO findCqlLibraryDetailsById(String id, String username) {
+    return cqlLibraryRepository
+        .findById(id)
+        .map(
+            library ->
+                CqlLibraryDetailsDTO.fromMadieLibrary(
+                    populateLibraryDetails(library, id, username)))
+        .orElseGet(
+            () -> {
+              ExternalLibrary external = findExternalLibraryById(id);
+              CqlLibrary library = mapLibraryDtoWithoutVersion(mapExternalLibrary(external));
+              return new CqlLibraryDetailsDTO(
+                  populateLibraryDetails(library, id, username),
+                  external.getVersion(),
+                  StringUtils.defaultIfBlank(external.getPackageCanonical(), null));
+            });
+  }
 
-      CqlLibraryLock lock = cqlLibraryLockService.findByCqlLibraryId(id);
-      cqlLibrary.setCqlLibraryLock(
-          lock != null && !username.equalsIgnoreCase(lock.getLockedBy())
-              ? CqlLibraryLockInfo.builder()
-                  .cqlLibraryId(lock.getCqlLibraryId())
-                  .lockedBy(lock.getLockedBy())
-                  .build()
-              : null);
+  private ExternalLibrary findExternalLibraryById(String id) {
+    return externalLibraryRepository
+        .findById(id)
+        .orElseThrow(
+            () -> {
+              log.error("CqlLibrary with library ID [{}] was not found", id);
+              return new ResourceNotFoundException("CQL Library", id);
+            });
+  }
 
-      return cqlLibrary;
-    }
-    log.error("CqlLibrary with library ID [{}] was not found", id);
-    throw new ResourceNotFoundException("CQL Library", id);
+  private CqlLibrary populateLibraryDetails(CqlLibrary library, String id, String username) {
+    library.setLibrarySet(librarySetService.findByLibrarySetId(library.getLibrarySetId()));
+    CqlLibraryLock lock = cqlLibraryLockService.findByCqlLibraryId(id);
+    library.setCqlLibraryLock(
+        lock != null && !username.equalsIgnoreCase(lock.getLockedBy())
+            ? CqlLibraryLockInfo.builder()
+                .cqlLibraryId(lock.getCqlLibraryId())
+                .lockedBy(lock.getLockedBy())
+                .build()
+            : null);
+    return library;
   }
 
   public List<AclSpecification> updateAccessControlList(

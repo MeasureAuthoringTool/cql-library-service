@@ -544,6 +544,38 @@ class CqlLibraryServiceTest {
   }
 
   @Test
+  void findLibraryDetailsPreservesExternalVersionAndNamespace() {
+    // given
+    String id = "external-lib-1";
+    String setId = "external-set-1";
+    String version = "2.0.0-ballot";
+    String canonical = "http://hl7.org/fhir/us/example";
+    ExternalLibrary external =
+        ExternalLibrary.builder()
+            .id(id)
+            .librarySetId(setId)
+            .libraryName("FHIRHelpers")
+            .version(version)
+            .packageCanonical(canonical)
+            .cqlContent("library FHIRHelpers version '2.0.0-ballot'")
+            .build();
+    LibrarySet librarySet = LibrarySet.builder().librarySetId(setId).owner("system").build();
+    when(cqlLibraryRepository.findById(id)).thenReturn(Optional.empty());
+    when(externalLibraryRepository.findById(id)).thenReturn(Optional.of(external));
+    when(librarySetService.findByLibrarySetId(setId)).thenReturn(librarySet);
+
+    // when
+    var details = cqlLibraryService.findCqlLibraryDetailsById(id, USERNAME);
+
+    // then
+    assertEquals(version, details.version());
+    assertEquals(canonical, details.namespaceCanonical());
+    assertEquals(id, details.library().getId());
+    assertEquals(external.getCqlContent(), details.library().getCql());
+    assertEquals(librarySet, details.library().getLibrarySet());
+  }
+
+  @Test
   void testFindCqlLibraryByIdFallsBackToExternalLibrary() {
     String id = "external-lib-1";
     ExternalLibrary externalLibrary =
